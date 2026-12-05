@@ -5,7 +5,7 @@ A cozy, cute multiplayer survival game for Windows, made with Godot 4.
 You wake up in a quiet forest clearing. Gather sticks and berries, craft tools, chop trees, build a little log cabin, plant a garden, cook by the campfire and fish in the lake, alone or with friends.
 
 ## Features
-- **Chibi critter characters**: Bear, Cat, Bunny, Frog, Fox or Sprout, with fur colors, 9 hats, 5 outfits and outline toon shading
+- **Cute chibi humans**: 8 skin tones, 10 hairstyles, 11 hair colors, 9 hats, 7 outfits (incl. dress & jacket), top & pants colors, a Randomize button and outline toon shading
 - **Survival (the cozy kind)**: tummy, warmth and coziness meters. Nights and rain get chilly, so stay near a campfire or under a roof. If you run out you just wake up back at camp.
 - **Gathering**: sticks, pebbles, berries, mushrooms and flowers by hand; chop trees and mine rocks (some hold crystals!). Everything regrows.
 - **Crafting**: axe, pickaxe, fishing rod
@@ -13,8 +13,10 @@ You wake up in a quiet forest clearing. Gather sticks and berries, craft tools, 
 - **Fishing**: cast, wait for the bite, then play the reel minigame. 10 fish species plus an old boot, with some only around at night, in the daytime or in the rain, and a legendary Golden Carp.
 - **Farming**: garden plots with carrots, strawberries and pumpkins
 - **Cooking**: 8 campfire recipes (grilled fish, veggie stew, pumpkin pie, flower tea, ...)
+- **A dense, lively forest**: 950 choppable trees in 7 kinds, ferns, shrubs, flower meadows, reeds and cattails, fallen logs, mossy boulders and thick grass. The forest runs all the way out to snowy mountains.
+- **Landmarks**: a starter camp, a lake dock with a lantern and bench, a signpost, dirt paths, an old well, mysterious stone ruins and an abandoned camp
 - **Day/night cycle** with sunsets, stars, a moon and fireflies, plus **weather** (sun, clouds, rain)
-- **Wildlife**: hopping bunnies, duck families paddling on the lake, butterflies
+- **Wildlife**: deer that graze and run off, bird flocks, fish jumping in the lake, hopping bunnies, duck families and butterflies
 - **Cozy Journal** with 15 goals and a fish collection
 - **Multiplayer** for 2-16 players over LAN/internet (ENet): chat with speech bubbles, emotes (wave, dance, sit, love, cheer), shared building and farming, and sleeping together to skip the night
 - Generated music-box soundtrack and sound effects, autosave
