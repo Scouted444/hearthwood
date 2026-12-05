@@ -332,7 +332,7 @@ func _process(delta: float) -> void:
 
 func _survival(delta: float) -> void:
 	var sleeping := action == 3
-	var running := Input.is_action_pressed("run") and model.speed > 5.0
+	var running: bool = Input.is_action_pressed("run") and model.speed > 5.0
 	hunger -= delta * (100.0 / 780.0) * (1.4 if running else 1.0) * (0.35 if sleeping else 1.0)
 	var cold: bool = world.is_night() or world.weather == 2
 	var cozy: bool = world.warmth_near(global_position) or world.is_under_roof(global_position)
@@ -740,7 +740,7 @@ func _update_ghost() -> void:
 	ghost.global_position = ghost_snap["pos"]
 	ghost.rotation.y = ghost_snap["rot"]
 	var k: String = ghost_snap["key"]
-	var ok := has_items(Game.BUILDS[build_type]["cost"]) and (k == "" or not world.keys.has(k))
+	var ok: bool = has_items(Game.BUILDS[build_type]["cost"]) and (k == "" or not world.keys.has(k))
 	if ok != ghost_ok or Game.ghost_valid != ok:
 		ghost_ok = ok
 		Game.ghost_valid = ok

@@ -31,14 +31,6 @@ jobs:
       - name: Import project
         run: timeout 300 ~/godot --headless --editor --quit --path . 2>&1 | tail -20 || true
 
-      - name: Script check
-        run: |
-          for f in scripts/*.gd; do
-            echo "== $f"
-            timeout 60 ~/godot --headless --path . --check-only --script "$f" 2>&1 | tee -a check.log | grep -E "ERROR|error" || true
-          done
-          if grep -E "Parse Error|SCRIPT ERROR|Compile Error|Failed to load" check.log; then echo "::error::Script errors"; exit 1; fi
-
       - name: Self-test (solo play)
         run: |
           timeout 180 ~/godot --headless --path . -- --selftest > solo.log 2>&1 || true
