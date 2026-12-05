@@ -611,8 +611,8 @@ func receive_loot(r: Dictionary) -> void:
 			add_item("wood", randi_range(3, 5))
 			if randf() < 0.25:
 				add_item("fiber", 1)
-			if r["kind"] == 1 and randf() < 0.3:
-				add_item("berries", 2)
+			if r["kind"] == 5:
+				add_item("berries", randi_range(1, 3))
 		"rock":
 			add_item("stone", randi_range(3, 4))
 			if r["kind"] == 1 or randf() < 0.07:

@@ -13,14 +13,16 @@ var join_ip := "127.0.0.1"
 var port := DEFAULT_PORT
 var fresh_world := false
 
-var profile := {"name": "Wanderer", "species": 0, "fur": 0, "hat": 1, "hat_color": 0, "outfit": 0, "outfit_color": 3}
+var profile := {"name": "Wanderer", "skin": 1, "hair": 0, "hair_color": 1, "hat": 0, "hat_color": 0, "outfit": 0, "outfit_color": 3, "pants": 9}
 var settings := {"sens": 0.25, "music": 0.5, "sfx": 0.8, "last_ip": "127.0.0.1"}
 
-const SPECIES := ["Bear", "Cat", "Bunny", "Frog", "Fox", "Sprout"]
-const FUR := [Color("c99b6d"), Color("f2d6b0"), Color("8a5a3c"), Color("f7f2ea"), Color("9ccf7a"),
-	Color("f4a6b8"), Color("b8b0d9"), Color("e8954f"), Color("7d8794"), Color("2f2a2e")]
+const SKIN := [Color("ffe3c8"), Color("f7d0ab"), Color("ebb98f"), Color("d79f72"), Color("b8805a"),
+	Color("94603f"), Color("70462b"), Color("4e301f")]
+const HAIRS := ["Short", "Messy", "Long", "Ponytail", "Pigtails", "Bob", "Curly", "Buns", "Spiky", "Buzz"]
+const HAIR_COLORS := [Color("2b1d16"), Color("5a3a24"), Color("8b5a2b"), Color("c98a4b"), Color("e8c37a"),
+	Color("f4e6bd"), Color("b8452f"), Color("e8e4dc"), Color("7a5cc4"), Color("f29ac0"), Color("4fb3a9")]
 const HATS := ["None", "Beanie", "Straw Hat", "Leaf Sprout", "Mushroom Cap", "Flower Crown", "Wizard Hat", "Bucket Hat", "Bow"]
-const OUTFITS := ["Sweater", "Overalls", "Scarf", "Backpack", "Hoodie"]
+const OUTFITS := ["Sweater", "Overalls", "Scarf", "Backpack", "Hoodie", "Dress", "Jacket"]
 const COLORS := [Color("e86f6f"), Color("f2b84b"), Color("7cc47f"), Color("6fa8dc"), Color("b48ad9"),
 	Color("f7f3e8"), Color("6b5244"), Color("f29ac0"), Color("4fb3a9"), Color("3d4f7a")]
 
@@ -337,6 +339,66 @@ func particles(kind: String) -> CPUParticles3D:
 			pm.emission_energy_multiplier = 2.0
 	return p
 
+# ---------------------------------------------------------------- merged vertex-colored meshes
+var _merged := {}
+var vc_mat: StandardMaterial3D
+
+func tf(pos: Vector3, scl: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> Transform3D:
+	var r := Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))
+	return Transform3D(Basis.from_euler(r) * Basis.from_scale(scl), pos)
+
+func get_vc_mat() -> StandardMaterial3D:
+	if vc_mat == null:
+		vc_mat = StandardMaterial3D.new()
+		vc_mat.vertex_color_use_as_albedo = true
+		vc_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		vc_mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		vc_mat.roughness = 0.85
+	return vc_mat
+
+## parts: Array of [Mesh, Transform3D, Color]. Cached by key.
+func merged(key: String, parts: Array) -> ArrayMesh:
+	if key != "" and _merged.has(key):
+		return _merged[key]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for p in parts:
+		var m: Mesh = p[0]
+		var t: Transform3D = p[1]
+		var c: Color = p[2]
+		var arr := m.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var ix = arr[Mesh.ARRAY_INDEX]
+		var base := verts.size()
+		var nb := t.basis.inverse().transposed()
+		for i in v.size():
+			verts.append(t * v[i])
+			if i < n.size():
+				norms.append((nb * n[i]).normalized())
+			else:
+				norms.append(Vector3.UP)
+			cols.append(c)
+		if ix is PackedInt32Array and ix.size() > 0:
+			for i in ix:
+				idx.append(base + i)
+		else:
+			for i in v.size():
+				idx.append(base + i)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = norms
+	out[Mesh.ARRAY_COLOR] = cols
+	out[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	if key != "":
+		_merged[key] = am
+	return am
+
 # ---------------------------------------------------------------- inventory helpers
 func item_name(id: String) -> String:
 	if ITEMS.has(id):
@@ -423,7 +485,9 @@ func load_profile() -> void:
 		if d.has("settings") and d["settings"] is Dictionary:
 			for k in d["settings"].keys():
 				settings[k] = d["settings"][k]
-	for k in ["species", "fur", "hat", "hat_color", "outfit", "outfit_color"]:
+	profile.erase("species")
+	profile.erase("fur")
+	for k in ["skin", "hair", "hair_color", "hat", "hat_color", "outfit", "outfit_color", "pants"]:
 		profile[k] = int(profile.get(k, 0))
 
 func save_profile() -> void:

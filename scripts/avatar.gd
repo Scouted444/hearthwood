@@ -39,14 +39,27 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 	eyes.clear()
 	tail = null
 	_shown_tool = -1
-	var species := int(p.get("species", 0)) % Game.SPECIES.size()
-	var fur: Color = Game.FUR[int(p.get("fur", 0)) % Game.FUR.size()]
+	var skin: Color = Game.SKIN[int(p.get("skin", 1)) % Game.SKIN.size()]
+	var hair_style := int(p.get("hair", 0)) % Game.HAIRS.size()
+	var hair: Color = Game.HAIR_COLORS[int(p.get("hair_color", 1)) % Game.HAIR_COLORS.size()]
 	var outfit := int(p.get("outfit", 0)) % Game.OUTFITS.size()
 	var ocol: Color = Game.COLORS[int(p.get("outfit_color", 3)) % Game.COLORS.size()]
 	var hcol: Color = Game.COLORS[int(p.get("hat_color", 0)) % Game.COLORS.size()]
-	var light_fur := fur.lightened(0.35)
+	var pcol: Color = Game.COLORS[int(p.get("pants", 9)) % Game.COLORS.size()]
+	var hat := int(p.get("hat", 0)) % Game.HATS.size()
 	var pink := Color("ff9fb2")
 	var dark := Color("2b2024")
+	var shoe := Color("5a3a2a")
+	var cream := Color("f7f3e8")
+	var top_col := ocol
+	var leg_col := pcol
+	if outfit == 1:
+		top_col = cream if ocol != cream else Color("e86f6f")
+		leg_col = ocol
+	elif outfit == 6:
+		top_col = cream
+	elif outfit == 5:
+		leg_col = skin
 
 	var rig := Node3D.new()
 	rig.scale = Vector3.ONE * 0.86
@@ -54,38 +67,59 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 	hips = Node3D.new()
 	hips.position = Vector3(0, 0.45, 0)
 	rig.add_child(hips)
-	# body / outfit
-	var body_col := ocol
-	if outfit == 1:
-		body_col = Color("f7f3e8") if ocol != Color("f7f3e8") else Color("e86f6f")
-	body_mesh = Game.part(hips, Game.m_sphere, body_col, Vector3(0, 0.24, 0), Vector3(0.62, 0.66, 0.54), Vector3.ZERO, true)
-	Game.part(hips, Game.m_sphere, light_fur, Vector3(0, 0.2, 0.17), Vector3(0.36, 0.38, 0.24))
+	# torso + pants
+	body_mesh = Game.part(hips, Game.m_sphere, top_col, Vector3(0, 0.27, 0), Vector3(0.56, 0.6, 0.44), Vector3.ZERO, true)
+	Game.part(hips, Game.m_sphere, leg_col if outfit != 5 else ocol, Vector3(0, 0.08, 0), Vector3(0.54, 0.34, 0.44), Vector3.ZERO, true)
+	Game.part(hips, Game.m_cyl, skin, Vector3(0, 0.56, 0), Vector3(0.14, 0.12, 0.14))
 	match outfit:
+		0:
+			Game.part(hips, Game.m_torus, top_col.lightened(0.25), Vector3(0, 0.53, 0), Vector3(0.4, 0.5, 0.36))
+			for i in 3:
+				Game.part(hips, Game.m_box, top_col.lightened(0.3), Vector3(0, 0.12 + i * 0.12, 0.2), Vector3(0.3, 0.025, 0.06), Vector3(-10, 0, 0))
 		1:
-			Game.part(hips, Game.m_sphere, ocol, Vector3(0, 0.12, 0), Vector3(0.64, 0.42, 0.56), Vector3.ZERO, true)
-			Game.part(hips, Game.m_box, ocol, Vector3(0, 0.3, 0.21), Vector3(0.3, 0.22, 0.08))
-			for sx in [-0.14, 0.14]:
-				Game.part(hips, Game.m_box, ocol, Vector3(sx, 0.42, 0.18), Vector3(0.06, 0.2, 0.05), Vector3(-20, 0, 0))
-				Game.part(hips, Game.m_sphere_lo, Color("f2d35c"), Vector3(sx, 0.36, 0.25), Vector3(0.05, 0.05, 0.03))
+			Game.part(hips, Game.m_box, ocol, Vector3(0, 0.27, 0.18), Vector3(0.3, 0.24, 0.1), Vector3(-8, 0, 0), true)
+			for sx in [-0.13, 0.13]:
+				Game.part(hips, Game.m_box, ocol, Vector3(sx, 0.43, 0.13), Vector3(0.06, 0.2, 0.05), Vector3(-25, 0, 0))
+				Game.part(hips, Game.m_sphere_lo, Color("f2d35c"), Vector3(sx, 0.36, 0.23), Vector3(0.05, 0.05, 0.03))
+			Game.part(hips, Game.m_box, ocol.lightened(0.2), Vector3(0, 0.24, 0.235), Vector3(0.12, 0.08, 0.02))
 		2:
-			Game.part(hips, Game.m_torus, ocol, Vector3(0, 0.5, 0), Vector3(0.62, 0.9, 0.62), Vector3.ZERO, true)
-			Game.part(hips, Game.m_box, ocol, Vector3(0.12, 0.3, 0.27), Vector3(0.12, 0.3, 0.05), Vector3(8, 0, 6), true)
+			Game.part(hips, Game.m_torus, hcol, Vector3(0, 0.53, 0), Vector3(0.56, 0.9, 0.52), Vector3.ZERO, true)
+			Game.part(hips, Game.m_box, hcol, Vector3(0.1, 0.33, 0.23), Vector3(0.12, 0.3, 0.05), Vector3(8, 0, 6), true)
+			Game.part(hips, Game.m_box, hcol.darkened(0.15), Vector3(0.1, 0.2, 0.25), Vector3(0.13, 0.04, 0.05), Vector3(8, 0, 6))
 		3:
-			Game.part(hips, Game.m_box, ocol, Vector3(0, 0.28, -0.32), Vector3(0.42, 0.46, 0.22), Vector3.ZERO, true)
-			Game.part(hips, Game.m_box, ocol.darkened(0.2), Vector3(0, 0.42, -0.4), Vector3(0.43, 0.16, 0.1))
-			Game.part(hips, Game.m_sphere_lo, Color("f2d35c"), Vector3(0, 0.35, -0.45), Vector3(0.06, 0.06, 0.04))
+			var bp := ocol.darkened(0.25) if hcol == ocol else hcol
+			Game.part(hips, Game.m_box, bp, Vector3(0, 0.3, -0.28), Vector3(0.4, 0.44, 0.2), Vector3.ZERO, true)
+			Game.part(hips, Game.m_box, bp.darkened(0.2), Vector3(0, 0.44, -0.36), Vector3(0.41, 0.15, 0.1))
+			Game.part(hips, Game.m_box, bp.lightened(0.15), Vector3(0, 0.2, -0.39), Vector3(0.26, 0.14, 0.04))
+			for sx in [-0.14, 0.14]:
+				Game.part(hips, Game.m_box, bp.darkened(0.3), Vector3(sx, 0.38, 0.0), Vector3(0.05, 0.36, 0.46), Vector3(0, 0, 0))
 		4:
-			Game.part(hips, Game.m_sphere, ocol, Vector3(0, 0.62, -0.2), Vector3(0.6, 0.45, 0.4), Vector3.ZERO, true)
-			for sx in [-0.08, 0.08]:
-				Game.part(hips, Game.m_cyl, Color("f7f3e8"), Vector3(sx, 0.35, 0.26), Vector3(0.02, 0.18, 0.02))
+			Game.part(hips, Game.m_sphere, ocol, Vector3(0, 0.6, -0.22), Vector3(0.52, 0.4, 0.34), Vector3.ZERO, true)
+			Game.part(hips, Game.m_box, ocol.darkened(0.15), Vector3(0, 0.18, 0.21), Vector3(0.3, 0.12, 0.05))
+			for sx in [-0.07, 0.07]:
+				Game.part(hips, Game.m_cyl, cream, Vector3(sx, 0.37, 0.23), Vector3(0.02, 0.16, 0.02))
+		5:
+			Game.part(hips, Game.m_cone, ocol, Vector3(0, 0.2, 0), Vector3(0.8, 0.5, 0.72), Vector3(0, 0, 0), true)
+			Game.part(hips, Game.m_box, ocol.lightened(0.3), Vector3(0, 0.36, 0.2), Vector3(0.36, 0.05, 0.05))
+			Game.part(hips, Game.m_sphere_lo, cream, Vector3(0, 0.27, 0.215), Vector3(0.05, 0.05, 0.03))
+		6:
+			for sx in [-1, 1]:
+				Game.part(hips, Game.m_box, ocol, Vector3(sx * 0.17, 0.27, 0.06), Vector3(0.2, 0.56, 0.36), Vector3(0, sx * 18, 0), true)
+			Game.part(hips, Game.m_box, ocol.darkened(0.1), Vector3(0, 0.53, -0.08), Vector3(0.52, 0.08, 0.3))
 	# legs
-	leg_l = _limb(hips, Vector3(0.14, 0.02, 0), fur, 0.36, 0.17)
-	leg_r = _limb(hips, Vector3(-0.14, 0.02, 0), fur, 0.36, 0.17)
+	leg_l = _limb(hips, Vector3(0.12, 0.02, 0), leg_col, 0.36, 0.16)
+	leg_r = _limb(hips, Vector3(-0.12, 0.02, 0), leg_col, 0.36, 0.16)
 	for leg in [leg_l, leg_r]:
-		Game.part(leg, Game.m_sphere, fur.darkened(0.15), Vector3(0, -0.36, 0.05), Vector3(0.2, 0.14, 0.26), Vector3.ZERO, true)
-	# arms
-	arm_l = _limb(hips, Vector3(0.3, 0.42, 0), fur, 0.3, 0.14)
-	arm_r = _limb(hips, Vector3(-0.3, 0.42, 0), fur, 0.3, 0.14)
+		Game.part(leg, Game.m_sphere, shoe, Vector3(0, -0.36, 0.05), Vector3(0.19, 0.13, 0.28), Vector3.ZERO, true)
+		Game.part(leg, Game.m_box, cream, Vector3(0, -0.4, 0.05), Vector3(0.17, 0.03, 0.26))
+	# arms (sleeves + hands)
+	var sleeve := top_col if outfit != 6 else ocol
+	if outfit == 1:
+		sleeve = top_col
+	arm_l = _limb(hips, Vector3(0.29, 0.44, 0), sleeve, 0.26, 0.14)
+	arm_r = _limb(hips, Vector3(-0.29, 0.44, 0), sleeve, 0.26, 0.14)
+	for arm in [arm_l, arm_r]:
+		Game.part(arm, Game.m_sphere, skin, Vector3(0, -0.3, 0), Vector3(0.12, 0.13, 0.12), Vector3.ZERO, true)
 	arm_l.rotation.z = 0.25
 	arm_r.rotation.z = -0.25
 	hand_r = Node3D.new()
@@ -95,109 +129,106 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 	head = Node3D.new()
 	head.position = Vector3(0, 0.6, 0)
 	hips.add_child(head)
-	Game.part(head, Game.m_sphere, fur, Vector3(0, 0.32, 0), Vector3(0.84, 0.76, 0.78), Vector3.ZERO, true)
-	var eye_y := 0.34
-	var eye_x := 0.15
-	var eye_z := 0.35
-	if species == 3:
-		for sx in [-0.19, 0.19]:
-			Game.part(head, Game.m_sphere, fur, Vector3(sx, 0.62, 0.12), Vector3(0.26, 0.24, 0.24), Vector3.ZERO, true)
-		eye_y = 0.64
-		eye_x = 0.19
-		eye_z = 0.23
-	for sx in [-eye_x, eye_x]:
-		var e := Game.part(head, Game.m_sphere, dark, Vector3(sx, eye_y, eye_z), Vector3(0.1, 0.13, 0.06))
+	Game.part(head, Game.m_sphere, skin, Vector3(0, 0.33, 0), Vector3(0.8, 0.78, 0.76), Vector3.ZERO, true)
+	for sx in [-0.39, 0.39]:
+		Game.part(head, Game.m_sphere, skin, Vector3(sx, 0.31, 0.0), Vector3(0.1, 0.15, 0.09), Vector3.ZERO, true)
+	for sx in [-0.15, 0.15]:
+		var e := Game.part(head, Game.m_sphere, dark, Vector3(sx, 0.32, 0.345), Vector3(0.1, 0.13, 0.06))
 		eyes.append(e)
 		Game.part(e, Game.m_sphere_lo, Color.WHITE, Vector3(-0.2 * sign(sx), 0.22, 0.35), Vector3(0.38, 0.3, 0.4), Vector3.ZERO, false, 0.6)
-	for sx in [-0.25, 0.25]:
-		Game.part(head, Game.m_sphere_lo, pink, Vector3(sx, 0.24, 0.31), Vector3(0.12, 0.07, 0.04))
-	# muzzle / mouth
-	if species == 0 or species == 4:
-		Game.part(head, Game.m_sphere, light_fur, Vector3(0, 0.23, 0.34), Vector3(0.24, 0.16, 0.14))
-		Game.part(head, Game.m_sphere_lo, dark, Vector3(0, 0.27, 0.42), Vector3(0.08, 0.06, 0.05))
-	elif species == 1:
-		Game.part(head, Game.m_sphere_lo, pink.darkened(0.1), Vector3(0, 0.26, 0.385), Vector3(0.06, 0.045, 0.04))
-		for sx in [-1, 1]:
-			for dy in [0.0, 0.04]:
-				Game.part(head, Game.m_box, dark, Vector3(sx * 0.3, 0.24 + dy, 0.3), Vector3(0.18, 0.008, 0.008), Vector3(0, -sx * 25, sx * (8 - dy * 300)))
-	elif species == 2:
-		Game.part(head, Game.m_sphere_lo, pink, Vector3(0, 0.26, 0.385), Vector3(0.06, 0.045, 0.04))
-	elif species == 3:
-		Game.part(head, Game.m_box, dark, Vector3(0, 0.22, 0.37), Vector3(0.22, 0.02, 0.02))
-	Game.part(head, Game.m_sphere_lo, dark, Vector3(0, 0.19, 0.37), Vector3(0.05, 0.025, 0.02))
-	# ears / features
-	match species:
-		0:
-			for sx in [-0.27, 0.27]:
-				Game.part(head, Game.m_sphere, fur, Vector3(sx, 0.64, -0.02), Vector3(0.2, 0.2, 0.12), Vector3.ZERO, true)
-				Game.part(head, Game.m_sphere_lo, pink, Vector3(sx, 0.64, 0.03), Vector3(0.11, 0.11, 0.05))
-			tail = Node3D.new()
-			hips.add_child(tail)
-			Game.part(tail, Game.m_sphere, fur, Vector3(0, 0.12, -0.3), Vector3(0.14, 0.14, 0.14), Vector3.ZERO, true)
+		Game.part(head, Game.m_box, hair.darkened(0.25), Vector3(sx, 0.435, 0.355), Vector3(0.11, 0.025, 0.03), Vector3(-15, 0, -sign(sx) * 8))
+	for sx in [-0.24, 0.24]:
+		Game.part(head, Game.m_sphere_lo, pink, Vector3(sx, 0.23, 0.31), Vector3(0.11, 0.06, 0.04))
+	Game.part(head, Game.m_sphere_lo, skin.darkened(0.12), Vector3(0, 0.26, 0.385), Vector3(0.06, 0.05, 0.05))
+	for i in 3:
+		var mx := (i - 1) * 0.035
+		Game.part(head, Game.m_sphere_lo, Color("8a3b3b"), Vector3(mx, 0.185 - absf(mx) * 0.35 + (0.008 if i == 1 else 0.0), 0.365 - absf(mx) * 0.2), Vector3(0.035, 0.022, 0.02))
+	# hair
+	var covering := hat in [1, 2, 4, 6, 7]
+	var hm := Game.m_sphere
+	if hair_style == 9:
+		Game.part(head, hm, hair, Vector3(0, 0.49, -0.05), Vector3(0.84, 0.56, 0.8), Vector3.ZERO, true)
+	else:
+		Game.part(head, hm, hair, Vector3(0, 0.5, -0.05), Vector3(0.88, 0.6, 0.84), Vector3.ZERO, true)
+		Game.part(head, hm, hair, Vector3(0, 0.36, -0.14), Vector3(0.8, 0.66, 0.52), Vector3.ZERO, true)
+		for sx in [-0.36, 0.36]:
+			Game.part(head, hm, hair, Vector3(sx, 0.4, 0.06), Vector3(0.12, 0.26, 0.2), Vector3.ZERO, true)
+	match hair_style:
 		1:
-			for sx in [-0.22, 0.22]:
-				Game.part(head, Game.m_cone, fur, Vector3(sx, 0.7, 0), Vector3(0.22, 0.26, 0.12), Vector3(0, 0, -sx * 60), true)
-				Game.part(head, Game.m_cone, pink, Vector3(sx, 0.69, 0.04), Vector3(0.12, 0.16, 0.04), Vector3(0, 0, -sx * 60))
-			tail = Node3D.new()
-			tail.position = Vector3(0, 0.12, -0.28)
-			hips.add_child(tail)
-			Game.part(tail, Game.m_cyl, fur, Vector3(0, 0.2, -0.05), Vector3(0.09, 0.45, 0.09), Vector3(-25, 0, 0), true)
+			if not covering:
+				for i in 6:
+					var a := i * TAU / 6.0
+					Game.part(head, Game.m_cone, hair, Vector3(cos(a) * 0.14, 0.78, sin(a) * 0.14 - 0.02), Vector3(0.14, 0.18, 0.14), Vector3(sin(a) * 30, 0, -cos(a) * 30), true)
+			Game.part(head, hm, hair, Vector3(0.1, 0.56, 0.3), Vector3(0.3, 0.12, 0.14), Vector3(0, 0, -20), true)
 		2:
-			for sx in [-0.13, 0.13]:
-				Game.part(head, Game.m_sphere, fur, Vector3(sx, 0.85, -0.02), Vector3(0.15, 0.5, 0.1), Vector3(0, 0, -sx * 60), true)
-				Game.part(head, Game.m_sphere_lo, pink, Vector3(sx, 0.85, 0.02), Vector3(0.08, 0.38, 0.04), Vector3(0, 0, -sx * 60))
+			Game.part(head, hm, hair, Vector3(0, 0.12, -0.18), Vector3(0.84, 1.0, 0.46), Vector3.ZERO, true)
+			for sx in [-0.37, 0.37]:
+				Game.part(head, hm, hair, Vector3(sx, 0.16, 0.06), Vector3(0.17, 0.58, 0.2), Vector3.ZERO, true)
+		3:
+			Game.part(head, hm, hcol if hat == 0 else hair.darkened(0.2), Vector3(0, 0.5, -0.42), Vector3(0.1, 0.1, 0.1))
 			tail = Node3D.new()
+			tail.position = Vector3(0, 0.6 + 0.5, -0.45)
 			hips.add_child(tail)
-			Game.part(tail, Game.m_sphere, Color("fffaf2"), Vector3(0, 0.1, -0.3), Vector3(0.17, 0.17, 0.17), Vector3.ZERO, true)
+			Game.part(tail, hm, hair, Vector3(0, -0.25, -0.05), Vector3(0.2, 0.5, 0.2), Vector3(15, 0, 0), true)
 		4:
-			for sx in [-0.24, 0.24]:
-				Game.part(head, Game.m_cone, fur, Vector3(sx, 0.72, 0), Vector3(0.22, 0.34, 0.12), Vector3(0, 0, -sx * 50), true)
-				Game.part(head, Game.m_cone, dark, Vector3(sx * 1.12, 0.84, 0), Vector3(0.09, 0.12, 0.08), Vector3(0, 0, -sx * 50))
-			tail = Node3D.new()
-			tail.position = Vector3(0, 0.12, -0.28)
-			hips.add_child(tail)
-			Game.part(tail, Game.m_sphere, fur, Vector3(0, 0.12, -0.22), Vector3(0.24, 0.24, 0.5), Vector3(-30, 0, 0), true)
-			Game.part(tail, Game.m_sphere, Color("fffaf2"), Vector3(0, 0.27, -0.44), Vector3(0.16, 0.16, 0.2), Vector3(-30, 0, 0))
+			for sx in [-0.42, 0.42]:
+				Game.part(head, hm, hcol, Vector3(sx, 0.42, -0.08), Vector3(0.08, 0.08, 0.08))
+				Game.part(head, hm, hair, Vector3(sx * 1.08, 0.2, -0.1), Vector3(0.17, 0.42, 0.17), Vector3(0, 0, sign(sx) * 12), true)
 		5:
-			Game.part(head, Game.m_cyl, Color("5a8f3e"), Vector3(0, 0.75, 0), Vector3(0.03, 0.18, 0.03))
-			Game.part(head, Game.m_sphere, Color("7cc47f"), Vector3(0.1, 0.85, 0), Vector3(0.2, 0.05, 0.12), Vector3(0, 0, 25), true)
-			Game.part(head, Game.m_sphere, Color("8fd18f"), Vector3(-0.1, 0.87, 0), Vector3(0.2, 0.05, 0.12), Vector3(0, 0, -25), true)
+			Game.part(head, hm, hair, Vector3(0, 0.33, -0.12), Vector3(0.96, 0.62, 0.86), Vector3.ZERO, true)
+		6:
+			var pts := [Vector3(0, 0.74, 0), Vector3(0.22, 0.68, 0.12), Vector3(-0.22, 0.68, 0.12), Vector3(0.3, 0.52, -0.12),
+				Vector3(-0.3, 0.52, -0.12), Vector3(0, 0.62, -0.28), Vector3(0.2, 0.36, -0.3), Vector3(-0.2, 0.36, -0.3),
+				Vector3(0.1, 0.62, 0.28), Vector3(-0.12, 0.64, 0.26), Vector3(0.38, 0.34, -0.05), Vector3(-0.38, 0.34, -0.05)]
+			for q in pts:
+				if covering and q.y > 0.6:
+					continue
+				Game.part(head, hm, hair, q, Vector3(0.24, 0.24, 0.24), Vector3.ZERO, true)
+		7:
+			if not covering:
+				for sx in [-0.24, 0.24]:
+					Game.part(head, hm, hair, Vector3(sx, 0.78, -0.06), Vector3(0.24, 0.24, 0.24), Vector3.ZERO, true)
+		8:
+			if not covering:
+				for i in 7:
+					var a2 := i * TAU / 7.0
+					Game.part(head, Game.m_cone, hair, Vector3(cos(a2) * 0.17, 0.76, sin(a2) * 0.17 - 0.03), Vector3(0.12, 0.3, 0.12), Vector3(sin(a2) * 40, 0, -cos(a2) * 40), true)
+			Game.part(head, Game.m_cone, hair, Vector3(0.05, 0.6, 0.33), Vector3(0.12, 0.22, 0.1), Vector3(70, 0, 15), true)
+		_:
+			pass
 	# hat
-	var hat := int(p.get("hat", 0)) % Game.HATS.size()
-	if species == 2 and (hat == 1 or hat == 4 or hat == 7):
-		pass
 	match hat:
 		1:
-			Game.part(head, Game.m_sphere, hcol, Vector3(0, 0.5, -0.02), Vector3(0.86, 0.6, 0.82), Vector3(-8, 0, 0), true)
-			Game.part(head, Game.m_torus, hcol.darkened(0.15), Vector3(0, 0.5, -0.02), Vector3(0.88, 0.5, 0.84), Vector3(-8, 0, 0))
-			Game.part(head, Game.m_sphere, Color("fffaf2"), Vector3(0, 0.86, -0.08), Vector3(0.18, 0.18, 0.18), Vector3.ZERO, true)
+			Game.part(head, Game.m_sphere, hcol, Vector3(0, 0.55, -0.03), Vector3(0.94, 0.62, 0.9), Vector3(-8, 0, 0), true)
+			Game.part(head, Game.m_torus, hcol.darkened(0.15), Vector3(0, 0.52, -0.02), Vector3(0.95, 0.5, 0.91), Vector3(-8, 0, 0))
+			Game.part(head, Game.m_sphere, Color("fffaf2"), Vector3(0, 0.9, -0.08), Vector3(0.18, 0.18, 0.18), Vector3.ZERO, true)
 		2:
-			Game.part(head, Game.m_cyl, Color("e8c977"), Vector3(0, 0.62, 0), Vector3(1.3, 0.04, 1.3), Vector3(-6, 0, 0), true)
-			Game.part(head, Game.m_cyl, Color("e8c977"), Vector3(0, 0.74, -0.02), Vector3(0.62, 0.26, 0.62), Vector3(-6, 0, 0), true)
-			Game.part(head, Game.m_cyl, hcol, Vector3(0, 0.67, -0.01), Vector3(0.64, 0.07, 0.64), Vector3(-6, 0, 0))
+			Game.part(head, Game.m_cyl, Color("e8c977"), Vector3(0, 0.64, 0), Vector3(1.35, 0.04, 1.35), Vector3(-6, 0, 0), true)
+			Game.part(head, Game.m_cyl, Color("e8c977"), Vector3(0, 0.77, -0.02), Vector3(0.68, 0.28, 0.68), Vector3(-6, 0, 0), true)
+			Game.part(head, Game.m_cyl, hcol, Vector3(0, 0.69, -0.01), Vector3(0.7, 0.07, 0.7), Vector3(-6, 0, 0))
 		3:
-			Game.part(head, Game.m_cyl, Color("5a8f3e"), Vector3(0, 0.75, 0), Vector3(0.03, 0.2, 0.03))
-			Game.part(head, Game.m_sphere, Color("7cc47f"), Vector3(0.12, 0.86, 0), Vector3(0.26, 0.05, 0.14), Vector3(0, 0, 25), true)
+			Game.part(head, Game.m_cyl, Color("5a8f3e"), Vector3(0, 0.84, 0), Vector3(0.03, 0.2, 0.03))
+			Game.part(head, Game.m_sphere, Color("7cc47f"), Vector3(0.12, 0.95, 0), Vector3(0.26, 0.05, 0.14), Vector3(0, 0, 25), true)
 		4:
-			Game.part(head, Game.m_sphere, hcol, Vector3(0, 0.6, 0), Vector3(1.05, 0.55, 1.05), Vector3.ZERO, true)
-			for d in [Vector3(0.2, 0.78, 0.25), Vector3(-0.28, 0.72, 0.1), Vector3(0.05, 0.86, -0.15), Vector3(0.33, 0.66, -0.2)]:
+			Game.part(head, Game.m_sphere, hcol, Vector3(0, 0.64, 0), Vector3(1.1, 0.56, 1.1), Vector3.ZERO, true)
+			for d in [Vector3(0.2, 0.84, 0.25), Vector3(-0.28, 0.78, 0.1), Vector3(0.05, 0.9, -0.15), Vector3(0.33, 0.72, -0.2)]:
 				Game.part(head, Game.m_sphere_lo, Color("fffaf2"), d, Vector3(0.12, 0.08, 0.12))
 		5:
-			for i in 8:
-				var a := i * TAU / 8.0
+			for i in 9:
+				var a3 := i * TAU / 9.0
 				var fc: Color = hcol if i % 2 == 0 else Color("fff1a8")
-				Game.part(head, Game.m_sphere, fc, Vector3(cos(a) * 0.36, 0.62, sin(a) * 0.36), Vector3(0.14, 0.12, 0.14), Vector3.ZERO, true)
+				Game.part(head, Game.m_sphere, fc, Vector3(cos(a3) * 0.4, 0.7, sin(a3) * 0.4 - 0.03), Vector3(0.14, 0.12, 0.14), Vector3.ZERO, true)
 		6:
-			Game.part(head, Game.m_cyl, hcol, Vector3(0, 0.62, 0), Vector3(1.1, 0.04, 1.1), Vector3.ZERO, true)
-			Game.part(head, Game.m_cone, hcol, Vector3(0.04, 1.0, -0.05), Vector3(0.62, 0.8, 0.62), Vector3(-10, 0, -10), true)
-			Game.part(head, Game.m_sphere_lo, Color("ffe27a"), Vector3(0.0, 0.9, 0.22), Vector3(0.1, 0.1, 0.04), Vector3.ZERO, false, 1.5)
+			Game.part(head, Game.m_cyl, hcol, Vector3(0, 0.66, 0), Vector3(1.15, 0.04, 1.15), Vector3.ZERO, true)
+			Game.part(head, Game.m_cone, hcol, Vector3(0.04, 1.04, -0.05), Vector3(0.66, 0.8, 0.66), Vector3(-10, 0, -10), true)
+			Game.part(head, Game.m_sphere_lo, Color("ffe27a"), Vector3(0.0, 0.94, 0.25), Vector3(0.1, 0.1, 0.04), Vector3.ZERO, false, 1.5)
 		7:
-			Game.part(head, Game.m_pot, hcol, Vector3(0, 0.66, 0), Vector3(0.66, 0.3, 0.66), Vector3(180, 0, 0), true)
-			Game.part(head, Game.m_cyl, hcol.darkened(0.1), Vector3(0, 0.55, 0), Vector3(1.0, 0.04, 1.0), Vector3.ZERO, true)
+			Game.part(head, Game.m_pot, hcol, Vector3(0, 0.72, 0), Vector3(0.72, 0.32, 0.72), Vector3(180, 0, 0), true)
+			Game.part(head, Game.m_cyl, hcol.darkened(0.1), Vector3(0, 0.6, 0), Vector3(1.05, 0.04, 1.05), Vector3.ZERO, true)
 		8:
 			for sx in [-0.14, 0.14]:
-				Game.part(head, Game.m_sphere, hcol, Vector3(0.22 + sx, 0.66, 0.05), Vector3(0.2, 0.14, 0.08), Vector3(0, 0, sx * 200), true)
-			Game.part(head, Game.m_sphere, hcol.darkened(0.15), Vector3(0.22, 0.66, 0.06), Vector3(0.09, 0.09, 0.09))
+				Game.part(head, Game.m_sphere, hcol, Vector3(0.3 + sx, 0.72, 0.05), Vector3(0.2, 0.14, 0.08), Vector3(0, -30, sx * 200), true)
+			Game.part(head, Game.m_sphere, hcol.darkened(0.15), Vector3(0.3, 0.72, 0.06), Vector3(0.09, 0.09, 0.09))
 	# fishing line
 	line_mesh = ImmediateMesh.new()
 	line_mi = MeshInstance3D.new()
@@ -353,7 +384,8 @@ func _process(delta: float) -> void:
 	arm_r.rotation = Vector3(arx, 0, arz)
 	body_mesh.scale.y = 0.66 + sin(_t * 2.2) * 0.012
 	if tail:
-		tail.rotation.y = sin(_t * 3.0) * 0.3
+		tail.rotation.x = sin(_walk) * 0.25 * k + sin(_t * 2.0) * 0.05
+		tail.rotation.z = sin(_t * 1.7) * 0.06
 	_blink -= delta
 	var eye_s := 1.0
 	if _blink < 0.0:

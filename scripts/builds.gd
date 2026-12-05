@@ -17,6 +17,7 @@ func make(type: String, is_ghost: bool, leg: float = 0.0, seed_val: int = 0) -> 
 	ghost = is_ghost
 	root = Node3D.new()
 	body = null
+	collecting = false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	match type:
@@ -61,6 +62,9 @@ func _ghostify(n: Node) -> void:
 
 # ---------------------------------------------------------------- primitives
 func _p(mesh: Mesh, c: Color, pos: Vector3, scl: Vector3, rot: Vector3, emis: float) -> MeshInstance3D:
+	if collecting and emis == 0.0:
+		_parts.append([mesh, Game.tf(pos, scl, rot), c])
+		return null
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = Game.mat(c, emis)
@@ -386,56 +390,82 @@ func _fish_trophy() -> void:
 	ball(Color("2b2024"), Vector3(-0.18, 1.18, 0.11), Vector3(0.04, 0.04, 0.02))
 	col(Vector3(0, 0.7, 0), Vector3(0.9, 1.4, 0.5))
 
-# ---------------------------------------------------------------- nature models (no collision)
+# ---------------------------------------------------------------- nature models (merged into single meshes)
+var collecting := false
+var _parts: Array = []
+
 func _begin() -> void:
 	ghost = false
 	root = Node3D.new()
 	body = null
+	collecting = false
+	_parts = []
 
-func tree_model(kind: int, rng: RandomNumberGenerator) -> Node3D:
-	_begin()
+func _merge_start() -> void:
+	collecting = true
+	_parts = []
+
+func _merge_end(key: String) -> MeshInstance3D:
+	collecting = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = Game.merged(key, _parts)
+	mi.material_override = Game.get_vc_mat()
+	root.add_child(mi)
+	_parts = []
+	return mi
+
+## Returns a merged ArrayMesh for a nature piece (used by MultiMesh decor too).
+func nature_mesh(key: String) -> ArrayMesh:
+	if Game._merged.has(key):
+		return Game._merged[key]
+	var saved := root
+	root = Node3D.new()
+	_merge_start()
+	var bits := key.split("_")
+	var kind := bits[0]
+	var v := int(bits[1]) if bits.size() > 1 else 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
 	match kind:
-		0:
-			cyl(Color("8a5a35"), Vector3(0, 0.8, 0), 0.2, 1.6)
-			cone(Color("2f6b45"), Vector3(0, 2.0, 0), 1.55, 2.0)
-			cone(Color("3a7d50"), Vector3(0, 2.95, 0), 1.2, 1.6)
-			cone(Color("4a9160"), Vector3(0, 3.8, 0), 0.8, 1.3)
-		4:
-			cyl(Color("efeae0"), Vector3(0, 1.4, 0), 0.16, 2.8)
-			for i in 4:
-				box(Color("3d3330"), Vector3(0, 0.5 + i * 0.6, 0.14), Vector3(0.14, 0.04, 0.06), Vector3(0, i * 70, 0))
-			ball(Color("b9d65a"), Vector3(0, 3.3, 0), Vector3(1.8, 2.6, 1.8))
-			ball(Color("cbe06a"), Vector3(0.5, 2.8, 0.2), Vector3(1.2, 1.6, 1.2))
-		_:
-			cyl(Color("8a5a35"), Vector3(0, 1.0, 0), 0.22, 2.0)
-			var p: Array = [Color("5fae5a"), Color("74c06a"), Color("4f9a4d")]
-			if kind == 2:
-				p = [Color("e8823a"), Color("f2a541"), Color("d9603b")]
-			elif kind == 3:
-				p = [Color("f7b6cf"), Color("fbd0df"), Color("ee9dbd")]
-			ball(p[0], Vector3(0, 3.0, 0), Vector3(2.6, 2.2, 2.6))
-			ball(p[1], Vector3(0.8, 2.6, 0.3), Vector3(1.8, 1.6, 1.8))
-			ball(p[2], Vector3(-0.7, 2.7, -0.4), Vector3(1.8, 1.6, 1.8))
-			ball(p[1], Vector3(0.1, 3.7, -0.2), Vector3(1.5, 1.3, 1.5))
-			if kind == 1 and rng.randf() < 0.35:
-				for i in 5:
-					var a := rng.randf() * TAU
-					ball(Color("e04848"), Vector3(cos(a) * 1.25, 2.4 + rng.randf() * 0.9, sin(a) * 1.25), Vector3(0.2, 0.2, 0.2))
+		"tree": _tree_parts(v, rng)
+		"rock": _rock_parts(rng)
+		"bush": _bush_body(rng)
+		"berries": _berry_parts(rng)
+		"mush": _mush_parts(rng)
+		"flower": _flower_parts(rng)
+		"stick": _stick_parts(rng)
+		"pebble": _pebble_parts()
+		"fern": _fern_parts(rng)
+		"shrub": _shrub_parts(rng)
+		"cattail": _cattail_parts(rng)
+		"log": _log_parts(rng)
+		"boulder": _boulder_parts(rng)
+		"stump": _stump_parts()
+	var mi := _merge_end(key)
+	var m: ArrayMesh = mi.mesh
+	root.free()
+	root = saved
+	return m
+
+func _inst(key: String) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = nature_mesh(key)
+	mi.material_override = Game.get_vc_mat()
+	return mi
+
+func tree_model(kind: int, _rng: RandomNumberGenerator) -> Node3D:
+	_begin()
+	root.add_child(_inst("tree_%d" % kind))
 	return root
 
 func stump_model() -> Node3D:
 	_begin()
-	cyl(Color("8a5a35"), Vector3(0, 0.2, 0), 0.26, 0.4)
-	cyl(Color("e3c08a"), Vector3(0, 0.405, 0), 0.22, 0.01)
+	root.add_child(_inst("stump"))
 	return root
 
 func rock_model(crystal: bool, rng: RandomNumberGenerator) -> Node3D:
 	_begin()
-	var g := Color("9ea3a8")
-	ball(g, Vector3(0, 0.35, 0), Vector3(1.3, 0.9, 1.1), Vector3(0, rng.randf() * 360, 0))
-	ball(g.darkened(0.1), Vector3(0.45, 0.25, 0.3), Vector3(0.8, 0.6, 0.7))
-	ball(g.lightened(0.08), Vector3(-0.35, 0.22, -0.3), Vector3(0.7, 0.5, 0.7))
-	ball(Color("7fb069"), Vector3(-0.1, 0.72, 0.1), Vector3(0.7, 0.18, 0.6))
+	root.add_child(_inst("rock_%d" % (rng.randi() % 4)))
 	if crystal:
 		box(Color("8fe6ff"), Vector3(0.2, 0.85, 0.0), Vector3(0.2, 0.55, 0.2), Vector3(0, 45, 15), 1.8)
 		box(Color("c7b5ff"), Vector3(-0.15, 0.75, 0.15), Vector3(0.14, 0.4, 0.14), Vector3(0, 20, -20), 1.6)
@@ -443,54 +473,165 @@ func rock_model(crystal: bool, rng: RandomNumberGenerator) -> Node3D:
 
 func bush_model(rng: RandomNumberGenerator) -> Node3D:
 	_begin()
-	var g := Color("4f9a4d").lerp(Color("6db35f"), rng.randf())
-	ball(g, Vector3(0, 0.45, 0), Vector3(1.3, 0.95, 1.2))
-	ball(g.lightened(0.08), Vector3(0.45, 0.35, 0.2), Vector3(0.8, 0.7, 0.8))
-	ball(g.darkened(0.08), Vector3(-0.4, 0.38, -0.15), Vector3(0.8, 0.7, 0.8))
+	var v := rng.randi() % 4
+	root.add_child(_inst("bush_%d" % v))
 	var berries := Node3D.new()
 	berries.name = "Berries"
 	root.add_child(berries)
-	var prev := root
-	root = berries
-	for i in 9:
-		var a := rng.randf() * TAU
-		var y := rng.randf_range(0.3, 0.8)
-		ball(Color("d94f6b"), Vector3(cos(a) * 0.6, y, sin(a) * 0.55), Vector3(0.13, 0.13, 0.13))
-	root = prev
+	berries.add_child(_inst("berries_%d" % v))
 	return root
 
 func mushroom_model(rng: RandomNumberGenerator) -> Node3D:
 	_begin()
-	var red := rng.randf() < 0.6
-	for i in rng.randi_range(1, 3):
-		var o := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
-		var s := rng.randf_range(0.7, 1.2)
-		cyl(Color("f7efe0"), o + Vector3(0, 0.1 * s, 0), 0.05 * s, 0.2 * s)
-		ball(Color("e0503f") if red else Color("c9945a"), o + Vector3(0, 0.22 * s, 0), Vector3(0.3, 0.16, 0.3) * s)
-		if red:
-			ball(Color.WHITE, o + Vector3(0.06, 0.29 * s, 0.05), Vector3(0.06, 0.03, 0.06) * s)
+	root.add_child(_inst("mush_%d" % (rng.randi() % 6)))
 	return root
 
 func flower_model(rng: RandomNumberGenerator) -> Node3D:
 	_begin()
-	for i in 3:
-		var o := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
-		_flower(o, FLOWERS[rng.randi() % FLOWERS.size()], rng.randf_range(1.2, 1.7))
-	ball(Color("5fae5a"), Vector3(0, 0.05, 0), Vector3(0.4, 0.1, 0.4))
+	root.add_child(_inst("flower_%d" % (rng.randi() % 8)))
 	return root
 
 func stick_model(rng: RandomNumberGenerator) -> Node3D:
 	_begin()
-	cyl(Color("8a5a35"), Vector3(0, 0.05, 0), 0.04, 0.8, Vector3(0, rng.randf() * 180, 90))
-	cyl(Color("9a6a3f"), Vector3(0.1, 0.05, 0.1), 0.03, 0.5, Vector3(0, rng.randf() * 180, 90))
+	var mi := _inst("stick_%d" % (rng.randi() % 3))
+	mi.rotation.y = rng.randf() * TAU
+	root.add_child(mi)
 	return root
 
-func pebble_model(rng: RandomNumberGenerator) -> Node3D:
+func pebble_model(_rng: RandomNumberGenerator) -> Node3D:
 	_begin()
+	root.add_child(_inst("pebble"))
+	return root
+
+# ---- part recipes (collected into merged meshes)
+func _tree_parts(kind: int, rng: RandomNumberGenerator) -> void:
+	var bark := Color("7d5232")
+	match kind:
+		0, 6:
+			var g: Array = [Color("2f6b45"), Color("3a7d50"), Color("4a9160")] if kind == 0 else [Color("2a5e48"), Color("33705a"), Color("3f8566")]
+			cyl(bark, Vector3(0, 0.9, 0), 0.2, 1.8)
+			cone(g[0], Vector3(0, 1.9, 0), 1.65, 1.9)
+			cone(g[1], Vector3(0, 2.75, 0), 1.35, 1.7)
+			cone(g[2], Vector3(0, 3.55, 0), 1.0, 1.5)
+			cone(g[2].lightened(0.06), Vector3(0, 4.3, 0), 0.6, 1.2)
+		4:
+			cyl(Color("efeae0"), Vector3(0, 1.5, 0), 0.15, 3.0)
+			for i in 5:
+				box(Color("3d3330"), Vector3(0, 0.4 + i * 0.55, 0), Vector3(0.31, 0.04, 0.31), Vector3(0, i * 50, 0))
+			ball(Color("b9d65a"), Vector3(0, 3.5, 0), Vector3(1.7, 2.6, 1.7))
+			ball(Color("cbe06a"), Vector3(0.55, 2.9, 0.2), Vector3(1.2, 1.6, 1.2))
+			ball(Color("a8c94f"), Vector3(-0.45, 3.1, -0.3), Vector3(1.1, 1.5, 1.1))
+		_:
+			cyl(bark, Vector3(0, 1.0, 0), 0.24, 2.0)
+			cyl(bark, Vector3(0.35, 2.0, 0), 0.09, 0.9, Vector3(0, 0, -40))
+			cyl(bark, Vector3(-0.3, 2.1, 0.1), 0.08, 0.8, Vector3(0, 30, 40))
+			var p: Array = [Color("5fae5a"), Color("74c06a"), Color("4f9a4d")]
+			if kind == 2:
+				p = [Color("e8823a"), Color("f2a541"), Color("d9603b")]
+			elif kind == 3:
+				p = [Color("f7b6cf"), Color("fbd0df"), Color("ee9dbd")]
+			ball(p[0], Vector3(0, 3.0, 0), Vector3(2.7, 2.2, 2.7))
+			ball(p[1], Vector3(0.85, 2.6, 0.3), Vector3(1.9, 1.6, 1.9))
+			ball(p[2], Vector3(-0.75, 2.7, -0.45), Vector3(1.9, 1.6, 1.9))
+			ball(p[1], Vector3(0.1, 3.75, -0.2), Vector3(1.6, 1.3, 1.6))
+			ball(p[2], Vector3(-0.3, 2.5, 0.8), Vector3(1.4, 1.2, 1.4))
+			if kind == 5:
+				for i in 7:
+					var a := i * TAU / 7.0 + rng.randf() * 0.4
+					ball(Color("e04848"), Vector3(cos(a) * 1.3, 2.3 + rng.randf() * 1.0, sin(a) * 1.3), Vector3(0.22, 0.22, 0.22))
+
+func _stump_parts() -> void:
+	cyl(Color("7d5232"), Vector3(0, 0.2, 0), 0.26, 0.4)
+	cyl(Color("e3c08a"), Vector3(0, 0.405, 0), 0.22, 0.01)
+	ball(Color("7fb069"), Vector3(0.2, 0.08, 0.1), Vector3(0.3, 0.12, 0.25))
+
+func _rock_parts(rng: RandomNumberGenerator) -> void:
+	var g := Color("9ea3a8").lerp(Color("b3aa9c"), rng.randf())
+	ball(g, Vector3(0, 0.35, 0), Vector3(1.3, 0.9, 1.1), Vector3(0, rng.randf() * 360, 0))
+	ball(g.darkened(0.1), Vector3(0.45, 0.25, 0.3), Vector3(0.8, 0.6, 0.7))
+	ball(g.lightened(0.08), Vector3(-0.35, 0.22, -0.3), Vector3(0.7, 0.5, 0.7))
+	ball(Color("7fb069"), Vector3(-0.1, 0.72, 0.1), Vector3(0.75, 0.18, 0.6))
+
+func _bush_body(rng: RandomNumberGenerator) -> void:
+	var g := Color("4f9a4d").lerp(Color("6db35f"), rng.randf())
+	ball(g, Vector3(0, 0.45, 0), Vector3(1.3, 0.95, 1.2))
+	ball(g.lightened(0.08), Vector3(0.45, 0.35, 0.2), Vector3(0.8, 0.7, 0.8))
+	ball(g.darkened(0.08), Vector3(-0.4, 0.38, -0.15), Vector3(0.8, 0.7, 0.8))
+
+func _berry_parts(rng: RandomNumberGenerator) -> void:
+	for i in 10:
+		var a := rng.randf() * TAU
+		ball(Color("d94f6b"), Vector3(cos(a) * 0.62, rng.randf_range(0.3, 0.8), sin(a) * 0.56), Vector3(0.13, 0.13, 0.13))
+
+func _mush_parts(rng: RandomNumberGenerator) -> void:
+	var red := rng.randf() < 0.6
+	for i in rng.randi_range(1, 3):
+		var o := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+		var s := rng.randf_range(0.8, 1.3)
+		cyl(Color("f7efe0"), o + Vector3(0, 0.1 * s, 0), 0.05 * s, 0.2 * s)
+		ball(Color("e0503f") if red else Color("c9945a"), o + Vector3(0, 0.22 * s, 0), Vector3(0.3, 0.16, 0.3) * s)
+		if red:
+			ball(Color.WHITE, o + Vector3(0.06, 0.29 * s, 0.05), Vector3(0.06, 0.03, 0.06) * s)
+			ball(Color.WHITE, o + Vector3(-0.07, 0.28 * s, -0.03), Vector3(0.05, 0.03, 0.05) * s)
+
+func _flower_parts(rng: RandomNumberGenerator) -> void:
+	for i in 4:
+		var o := Vector3(rng.randf_range(-0.22, 0.22), 0, rng.randf_range(-0.22, 0.22))
+		_flower(o, FLOWERS[rng.randi() % FLOWERS.size()], rng.randf_range(1.2, 1.8))
+	ball(Color("5fae5a"), Vector3(0, 0.05, 0), Vector3(0.45, 0.1, 0.45))
+
+func _stick_parts(rng: RandomNumberGenerator) -> void:
+	cyl(Color("8a5a35"), Vector3(0, 0.05, 0), 0.04, 0.85, Vector3(0, 0, 90))
+	cyl(Color("9a6a3f"), Vector3(0.1, 0.05, 0.1), 0.03, 0.5, Vector3(0, rng.randf() * 180, 90))
+	ball(Color("74c06a"), Vector3(0.35, 0.08, 0), Vector3(0.1, 0.04, 0.14))
+
+func _pebble_parts() -> void:
 	ball(Color("a7a9ac"), Vector3(0, 0.06, 0), Vector3(0.26, 0.14, 0.22))
 	ball(Color("bfc1c4"), Vector3(0.15, 0.05, 0.08), Vector3(0.18, 0.1, 0.16))
 	ball(Color("8f9296"), Vector3(-0.1, 0.04, 0.12), Vector3(0.14, 0.08, 0.14))
-	return root
+
+func _fern_parts(rng: RandomNumberGenerator) -> void:
+	for i in 7:
+		var a := i * 360.0 / 7.0 + rng.randf() * 20.0
+		var g := Color("3f8a45").lerp(Color("6db35f"), rng.randf())
+		var flen := rng.randf_range(0.5, 0.75)
+		ball(g, Vector3(sin(deg_to_rad(a)) * flen * 0.45, 0.2, cos(deg_to_rad(a)) * flen * 0.45), Vector3(0.16, 0.04, flen), Vector3(-25, a, 0))
+
+func _shrub_parts(rng: RandomNumberGenerator) -> void:
+	var g := Color("4a8f48").lerp(Color("78b860"), rng.randf())
+	ball(g, Vector3(0, 0.3, 0), Vector3(0.9, 0.65, 0.85))
+	ball(g.lightened(0.1), Vector3(0.3, 0.25, 0.15), Vector3(0.55, 0.45, 0.55))
+	ball(g.darkened(0.1), Vector3(-0.28, 0.22, -0.1), Vector3(0.55, 0.45, 0.55))
+
+func _cattail_parts(rng: RandomNumberGenerator) -> void:
+	for i in 5:
+		var o := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+		var h := rng.randf_range(0.8, 1.4)
+		var tilt := Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8))
+		cyl(Color("6a9a4a"), o + Vector3(0, h * 0.5, 0), 0.015, h, tilt)
+		if i % 2 == 0:
+			cyl(Color("7a4f2e"), o + Vector3(0, h * 0.85, 0), 0.04, 0.2, tilt)
+		else:
+			ball(Color("7cb85a"), o + Vector3(0, h * 0.45, 0), Vector3(0.06, h * 0.9, 0.02), Vector3(0, rng.randf() * 180, 6))
+
+func _log_parts(rng: RandomNumberGenerator) -> void:
+	cyl(Color("7d5232"), Vector3.ZERO, 0.32, 3.2, Vector3(0, 0, 90))
+	cyl(Color("e3c08a"), Vector3(1.61, 0, 0), 0.27, 0.02, Vector3(0, 0, 90))
+	cyl(Color("e3c08a"), Vector3(-1.61, 0, 0), 0.27, 0.02, Vector3(0, 0, 90))
+	ball(Color("7fb069"), Vector3(0.2, 0.25, 0), Vector3(2.0, 0.18, 0.45))
+	cyl(Color("7d5232"), Vector3(0.6, 0.3, 0.2), 0.07, 0.5, Vector3(30, 0, 0))
+	for i in 3:
+		var x := rng.randf_range(-1.2, 1.2)
+		cyl(Color("f7efe0"), Vector3(x, 0.32, 0.22), 0.025, 0.1)
+		ball(Color("e0503f"), Vector3(x, 0.38, 0.22), Vector3(0.16, 0.08, 0.16))
+
+func _boulder_parts(rng: RandomNumberGenerator) -> void:
+	var g := Color("8f949a").lerp(Color("a39a8c"), rng.randf())
+	ball(g, Vector3(0, 0.6, 0), Vector3(2.4, 1.6, 2.0), Vector3(0, rng.randf() * 360, 8))
+	ball(g.darkened(0.08), Vector3(0.9, 0.4, 0.5), Vector3(1.3, 1.0, 1.2))
+	ball(g.lightened(0.06), Vector3(-0.8, 0.35, -0.4), Vector3(1.2, 0.9, 1.1))
+	ball(Color("78a862"), Vector3(-0.1, 1.3, 0.1), Vector3(1.6, 0.35, 1.3))
+	ball(Color("8cba6a"), Vector3(0.5, 1.15, -0.3), Vector3(0.8, 0.25, 0.7))
 
 func bunny_model(c: Color) -> Node3D:
 	_begin()

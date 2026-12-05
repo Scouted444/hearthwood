@@ -91,8 +91,8 @@ func _stage() -> void:
 	cam = Camera3D.new()
 	cam.fov = 45.0
 	add_child(cam)
-	cam.position = Vector3(-1.7, 1.25, 4.4)
-	cam.look_at(Vector3(-1.5, 0.85, 0))
+	cam.position = Vector3(0.05, 1.2, 4.6)
+	cam.look_at(Vector3(0.05, 0.8, 0))
 
 func _ui() -> void:
 	var layer := CanvasLayer.new()
@@ -123,10 +123,10 @@ func _ui() -> void:
 	sub.position = Vector2(46, 108)
 	var panel := PanelContainer.new()
 	root.add_child(panel)
-	panel.position = Vector2(36, 150)
-	panel.custom_minimum_size = Vector2(500, 0)
+	panel.position = Vector2(36, 140)
+	panel.custom_minimum_size = Vector2(470, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 7)
+	v.add_theme_constant_override("separation", 4)
 	panel.add_child(v)
 	v.add_child(_lbl("Your Character", 22, Color("8a6a4f")))
 	var nrow := HBoxContainer.new()
@@ -141,13 +141,27 @@ func _ui() -> void:
 	name_edit.text_changed.connect(func(t: String) -> void:
 		Game.profile["name"] = t if t.strip_edges() != "" else "Wanderer")
 	nrow.add_child(name_edit)
-	v.add_child(_selector("Critter", "species", Game.SPECIES, []))
-	v.add_child(_selector("Fur", "fur", [], Game.FUR))
+	v.add_child(_selector("Skin", "skin", [], Game.SKIN))
+	v.add_child(_selector("Hair", "hair", Game.HAIRS, []))
+	v.add_child(_selector("Hair color", "hair_color", [], Game.HAIR_COLORS))
 	v.add_child(_selector("Hat", "hat", Game.HATS, []))
 	v.add_child(_selector("Hat color", "hat_color", [], Game.COLORS))
 	v.add_child(_selector("Outfit", "outfit", Game.OUTFITS, []))
-	v.add_child(_selector("Outfit color", "outfit_color", [], Game.COLORS))
-	v.add_child(HSeparator.new())
+	v.add_child(_selector("Top color", "outfit_color", [], Game.COLORS))
+	v.add_child(_selector("Pants", "pants", [], Game.COLORS))
+	var rnd := _btn("Randomize!", _randomize)
+	v.add_child(rnd)
+	var panel2 := PanelContainer.new()
+	root.add_child(panel2)
+	panel2.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel2.offset_left = -470
+	panel2.offset_top = -330
+	panel2.offset_right = -30
+	panel2.offset_bottom = -24
+	v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	panel2.add_child(v)
+	v.add_child(_lbl("Play", 22, Color("8a6a4f")))
 	var b1 := _btn("Play Solo", func() -> void: _go("solo"))
 	v.add_child(b1)
 	var hrow := HBoxContainer.new()
@@ -173,14 +187,14 @@ func _ui() -> void:
 	v.add_child(fresh_check)
 	status = _lbl("", 16, Color("c0614f"))
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size = Vector2(480, 0)
+	status.custom_minimum_size = Vector2(420, 0)
 	v.add_child(status)
 	var qrow := HBoxContainer.new()
 	v.add_child(qrow)
 	qrow.add_child(_btn("Quit", func() -> void: get_tree().quit()))
-	var tip := _lbl("Tip: friends on the same Wi-Fi can join with your local IP (shown in the Esc menu while hosting).", 14, Color("8a6a4f"))
+	var tip := _lbl("Friends on the same Wi-Fi join with your local IP (shown in the Esc menu while hosting).", 13, Color("8a6a4f"))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.custom_minimum_size = Vector2(480, 0)
+	tip.custom_minimum_size = Vector2(420, 0)
 	v.add_child(tip)
 
 func _lbl(text: String, size: int, col: Color = Color("4a3426")) -> Label:
@@ -203,15 +217,16 @@ func _btn(text: String, cb: Callable) -> Button:
 func _selector(text: String, key: String, names: Array, colors: Array) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	var l := _lbl(text, 18)
-	l.custom_minimum_size = Vector2(120, 0)
+	var l := _lbl(text, 16)
+	l.custom_minimum_size = Vector2(110, 0)
 	row.add_child(l)
 	var n := names.size() if names.size() > 0 else colors.size()
 	var prev := Button.new()
 	prev.text = " < "
+	prev.custom_minimum_size = Vector2(40, 30)
 	row.add_child(prev)
-	var val := _lbl("", 18)
-	val.custom_minimum_size = Vector2(170, 0)
+	var val := _lbl("", 16)
+	val.custom_minimum_size = Vector2(150, 0)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(val)
 	var sw := ColorRect.new()
@@ -221,6 +236,7 @@ func _selector(text: String, key: String, names: Array, colors: Array) -> Contro
 	row.add_child(sw)
 	var nxt := Button.new()
 	nxt.text = " > "
+	nxt.custom_minimum_size = Vector2(40, 30)
 	row.add_child(nxt)
 	_value_labels[key] = [val, names, colors]
 	_swatches[key] = sw
@@ -228,6 +244,18 @@ func _selector(text: String, key: String, names: Array, colors: Array) -> Contro
 	nxt.pressed.connect(func() -> void: _cycle(key, 1, n))
 	_refresh_value(key)
 	return row
+
+func _randomize() -> void:
+	var sizes := {"skin": Game.SKIN.size(), "hair": Game.HAIRS.size(), "hair_color": Game.HAIR_COLORS.size(),
+		"hat": Game.HATS.size(), "hat_color": Game.COLORS.size(), "outfit": Game.OUTFITS.size(),
+		"outfit_color": Game.COLORS.size(), "pants": Game.COLORS.size()}
+	for k in sizes.keys():
+		Game.profile[k] = randi() % int(sizes[k])
+		_refresh_value(k)
+	avatar.build(Game.profile, false)
+	avatar.emote = 5
+	_wave_t = 1.2
+	Game.save_profile()
 
 func _cycle(key: String, d: int, n: int) -> void:
 	Sfx.play("click")
@@ -280,4 +308,4 @@ func _process(delta: float) -> void:
 				avatar.emote = 0
 				_wave_t = randf_range(5.0, 9.0)
 	if cam:
-		cam.position.x = -1.7 + sin(_t * 0.15) * 0.15
+		cam.position.x = 0.05 + sin(_t * 0.15) * 0.15

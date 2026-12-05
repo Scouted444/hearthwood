@@ -27,7 +27,8 @@ func _ready() -> void:
 	elif "--selftest-join" in args:
 		Game.selftest = "join"
 		Game.profile["name"] = "JoinBunny"
-		Game.profile["species"] = 2
+		Game.profile["hair"] = 3
+		Game.profile["skin"] = 4
 		Game.join_ip = "127.0.0.1"
 		start("join")
 	else:
@@ -95,6 +96,9 @@ func _on_welcome(state: Dictionary) -> void:
 	_launch(state)
 
 func _launch(state: Dictionary) -> void:
+	_show_loading("Growing the forest...")
+	await get_tree().process_frame
+	await get_tree().process_frame
 	_clear()
 	var w = WorldS.new()
 	w.main = self

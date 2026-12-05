@@ -44,6 +44,16 @@ var clouds: Array = []
 var bunnies: Array = []
 var ducks: Array = []
 var butterflies: Array = []
+var deer: Array = []
+var flocks: Array = []
+var _fish_jump_t := 5.0
+var paths: Array = []
+var pois: Array = []
+var dock_a := Vector3.ZERO
+var dock_dir := Vector3.FORWARD
+const RUINS := Vector2(-50, -44)
+const CAMP := Vector2(46, 48)
+const WELL := Vector2(8, -7)
 var rain: CPUParticles3D
 var fireflies: CPUParticles3D
 var leaves: CPUParticles3D
@@ -74,10 +84,13 @@ func _ready() -> void:
 	n2.seed = seed_val + 77
 	n2.frequency = 0.05
 	_build_environment()
+	_compute_layout()
 	_build_terrain()
 	_build_water()
+	_build_outer()
 	_build_decor()
-	_spawn_resources()
+	var placed := _spawn_pois()
+	_spawn_resources(placed)
 	_build_sky_things()
 	_spawn_critters()
 	hud = HudS.new()
@@ -89,6 +102,8 @@ func _ready() -> void:
 	hud.player = player
 	add_child(player)
 	_apply_state(_state)
+	if Net.is_host() and not _state.has("builds"):
+		_starter_camp()
 	player.load_data(Game.load_player(Game.player_key()))
 	for id in Net.players.keys():
 		if id != Net.my_id():
@@ -141,9 +156,52 @@ func _ground_color(x: float, z: float, h: float) -> Color:
 	if h > 5.0:
 		c = c.lerp(Color("8f9b7a"), smoothstep(5.0, 12.0, h))
 	var d0 := Vector2(x, z).length()
-	if d0 < 4.5:
-		c = c.lerp(Color("cfae7c"), 0.55 * (1.0 - d0 / 4.5))
+	if d0 < 5.5:
+		c = c.lerp(Color("cfae7c"), 0.6 * (1.0 - d0 / 5.5))
+	var pd := path_dist(x, z) + n2.get_noise_2d(x * 4.0, z * 4.0) * 0.5
+	if pd < 1.6:
+		c = c.lerp(Color("c9a873"), clampf((1.6 - pd) / 0.8, 0.0, 0.85))
+	elif forest(x, z) > 0.1:
+		c = c.lerp(Color("5c9a4c"), clampf((forest(x, z) - 0.1) * 2.0, 0.0, 0.5))
 	return c
+
+func forest(x: float, z: float) -> float:
+	return n1.get_noise_2d(x * 0.7 + 99.0, z * 0.7)
+
+func path_dist(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var best := 999.0
+	for seg in paths:
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+func _near_poi(x: float, z: float, extra: float = 0.0) -> bool:
+	for q in pois:
+		if Vector2(x, z).distance_to(q[0]) < float(q[1]) + extra:
+			return true
+	return false
+
+func _compute_layout() -> void:
+	var dir := Vector3(LAKE.x, 0, LAKE.y).normalized()
+	var p := Vector3.ZERO
+	for i in 200:
+		p += dir * 0.5
+		if height_at(p.x, p.z) < 0.15:
+			break
+	dock_a = p - dir * 2.0
+	dock_dir = dir
+	var pond_dir := Vector2(POND.x, POND.y).normalized()
+	var pond_shore := pond_dir * (POND.length() - POND_R * 1.25)
+	var goals := [Vector2(dock_a.x, dock_a.z), pond_shore, RUINS * 0.88, CAMP * 0.9]
+	for g in goals:
+		var mid: Vector2 = g * 0.5 + Vector2(-g.y, g.x).normalized() * 3.5
+		paths.append([Vector2.ZERO, mid])
+		paths.append([mid, g])
+	pois = [[Vector2.ZERO, 7.0], [RUINS, 8.0], [CAMP, 7.0], [WELL, 2.5], [Vector2(dock_a.x, dock_a.z), 3.0]]
 
 func _build_terrain() -> void:
 	var w := HALF * 2 + 1
@@ -212,13 +270,6 @@ func _build_terrain() -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
-	# far hills ring
-	for i in 22:
-		var a := i * TAU / 22.0
-		var r := 150.0 + (i % 3) * 18.0
-		var hill := Game.part(self, Game.m_sphere_lo, Color("6f9a62").lerp(Color("587f55"), (i % 4) / 4.0),
-			Vector3(cos(a) * r, 0, sin(a) * r), Vector3(70, 40 + (i % 5) * 9, 70))
-		hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_water() -> void:
 	var sh := Shader.new()
@@ -278,8 +329,8 @@ func _blade_mesh() -> ArrayMesh:
 	var cols := PackedColorArray()
 	var base := Color(0.32, 0.55, 0.25)
 	var tip := Color(0.72, 0.9, 0.45)
-	for b in 5:
-		var a := b * TAU / 5.0 + 0.3
+	for b in 7:
+		var a := b * TAU / 7.0 + 0.3
 		var dir := Vector3(cos(a), 0, sin(a))
 		var side := Vector3(-dir.z, 0, dir.x) * 0.045
 		var off := dir * 0.06
@@ -298,81 +349,450 @@ func _blade_mesh() -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
-func _build_decor() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val + 11
+func _decor_ok(x: float, z: float, hmin: float, hmax: float) -> float:
+	var h := height_at(x, z)
+	if h < hmin or h > hmax:
+		return -999.0
+	if path_dist(x, z) < 1.3:
+		return -999.0
+	return h
+
+func _wind_mat() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_toon, specular_disabled;
+uniform float strength = 1.0;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = VERTEX.y;
-	VERTEX.x += sin(TIME * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.09 * h;
-	VERTEX.z += cos(TIME * 1.3 + wp.z * 0.3) * 0.06 * h;
+	float h = max(VERTEX.y, 0.0);
+	VERTEX.x += sin(TIME * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.09 * h * strength;
+	VERTEX.z += cos(TIME * 1.3 + wp.z * 0.3) * 0.06 * h * strength;
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 }
 """
-	var gm := ShaderMaterial.new()
-	gm.shader = sh
-	var grass := MultiMesh.new()
-	grass.transform_format = MultiMesh.TRANSFORM_3D
-	grass.use_colors = true
-	grass.mesh = _blade_mesh()
-	var pts: Array = []
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+func _multi(mesh: Mesh, xforms: Array, cols: Array, mat: Material, vis: float = 0.0, shadows: bool = false) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not cols.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		if not cols.is_empty():
+			mm.set_instance_color(i, cols[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis > 0.0:
+		mi.visibility_range_end = vis
+	add_child(mi)
+
+func _xf(p: Vector3, s: Vector3, yaw: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(s), p)
+
+func _build_decor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 11
+	var wind := _wind_mat()
+	# grass: dense everywhere, thicker in meadows
+	var xf: Array = []
+	var cols: Array = []
 	var tries := 0
-	while pts.size() < 16000 and tries < 40000:
+	while xf.size() < 42000 and tries < 90000:
 		tries += 1
-		var x := rng.randf_range(-92, 92)
-		var z := rng.randf_range(-92, 92)
-		var h := height_at(x, z)
-		if h < 0.5 or h > 9.0:
+		var x := rng.randf_range(-97, 97)
+		var z := rng.randf_range(-97, 97)
+		var h := _decor_ok(x, z, 0.45, 14.0)
+		if h < -900.0 or Vector2(x, z).length() < 2.5:
 			continue
-		pts.append(Vector3(x, h - 0.02, z))
-	grass.instance_count = pts.size()
-	for i in pts.size():
-		var s := rng.randf_range(0.7, 1.4)
-		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), pts[i])
-		grass.set_instance_transform(i, t)
-		grass.set_instance_color(i, Color(1, 1, 1).lerp(Color(1.15, 1.05, 0.75), rng.randf() * 0.6))
-	var gmi := MultiMeshInstance3D.new()
-	gmi.multimesh = grass
-	gmi.material_override = gm
-	gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(gmi)
-	# tiny flower dots
-	var fl := MultiMesh.new()
-	fl.transform_format = MultiMesh.TRANSFORM_3D
-	fl.use_colors = true
-	fl.mesh = Game.m_sphere_lo
-	var fpts: Array = []
+		var s := rng.randf_range(0.7, 1.5)
+		xf.append(_xf(Vector3(x, h - 0.03, z), Vector3(s, s * rng.randf_range(0.8, 1.4), s), rng.randf() * TAU))
+		cols.append(Color(1, 1, 1).lerp(Color(1.15, 1.05, 0.7), rng.randf() * 0.7))
+	_multi(_blade_mesh(), xf, cols, wind, 70.0)
+	# flower meadows (stems + coloured heads)
+	var stems: Array = []
+	var heads: Array = []
+	var hcols: Array = []
+	var fcols := [Color("ff8fab"), Color("ffd166"), Color("a0c4ff"), Color("ffffff"), Color("cdb4db"), Color("ff9f6e"), Color("f25f5c")]
+	for m in 55:
+		var cx := rng.randf_range(-85, 85)
+		var cz := rng.randf_range(-85, 85)
+		var mc: Color = fcols[rng.randi() % fcols.size()]
+		var rad := rng.randf_range(3.0, 7.0)
+		for k in 110:
+			var a := rng.randf() * TAU
+			var d := sqrt(rng.randf()) * rad
+			var x2 := cx + cos(a) * d
+			var z2 := cz + sin(a) * d
+			var h2 := _decor_ok(x2, z2, 0.5, 9.0)
+			if h2 < -900.0:
+				continue
+			var fh := rng.randf_range(0.18, 0.34)
+			stems.append(_xf(Vector3(x2, h2 + fh * 0.5, z2), Vector3(0.025, fh, 0.025), 0.0))
+			heads.append(_xf(Vector3(x2, h2 + fh, z2), Vector3(0.14, 0.08, 0.14), rng.randf() * TAU))
+			hcols.append(mc if rng.randf() < 0.75 else fcols[rng.randi() % fcols.size()])
+	for k in 1800:
+		var x3 := rng.randf_range(-92, 92)
+		var z3 := rng.randf_range(-92, 92)
+		var h3 := _decor_ok(x3, z3, 0.5, 9.0)
+		if h3 < -900.0:
+			continue
+		stems.append(_xf(Vector3(x3, h3 + 0.12, z3), Vector3(0.025, 0.24, 0.025), 0.0))
+		heads.append(_xf(Vector3(x3, h3 + 0.24, z3), Vector3(0.13, 0.08, 0.13), 0.0))
+		hcols.append(fcols[rng.randi() % fcols.size()])
+	var stem_mat := Game.mat(Color("5a8f3e"))
+	_multi(Game.m_cyl, stems, [], stem_mat, 55.0)
+	var head_mat := StandardMaterial3D.new()
+	head_mat.vertex_color_use_as_albedo = true
+	head_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	_multi(Game.m_sphere_lo, heads, hcols, head_mat, 60.0)
+	# ferns + shrubs + small rocks in the forest
+	var ferns: Array = []
+	var shrubs: Array = []
+	var shrub_c: Array = []
+	var rocks: Array = []
 	tries = 0
-	while fpts.size() < 2600 and tries < 12000:
+	while (ferns.size() < 4200 or shrubs.size() < 2000) and tries < 30000:
 		tries += 1
-		var x2 := rng.randf_range(-90, 90)
-		var z2 := rng.randf_range(-90, 90)
-		var h2 := height_at(x2, z2)
-		if h2 < 0.6 or h2 > 7.0:
+		var x4 := rng.randf_range(-96, 96)
+		var z4 := rng.randf_range(-96, 96)
+		if Vector2(x4, z4).length() < 7.0 or _near_poi(x4, z4):
 			continue
-		if n1.get_noise_2d(x2 * 2.0, z2 * 2.0) < -0.05:
+		var h4 := _decor_ok(x4, z4, 0.5, 16.0)
+		if h4 < -900.0:
 			continue
-		fpts.append(Vector3(x2, h2 + 0.16, z2))
-	fl.instance_count = fpts.size()
-	var fcols := [Color("ff8fab"), Color("ffd166"), Color("a0c4ff"), Color("ffffff"), Color("cdb4db"), Color("ff9f6e")]
-	for i in fpts.size():
-		fl.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.13, 0.08, 0.13)), fpts[i]))
-		fl.set_instance_color(i, fcols[rng.randi() % fcols.size()])
-	var fmat := StandardMaterial3D.new()
-	fmat.vertex_color_use_as_albedo = true
-	fmat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	var fmi := MultiMeshInstance3D.new()
-	fmi.multimesh = fl
-	fmi.material_override = fmat
-	fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(fmi)
+		var f := forest(x4, z4)
+		if f > -0.15 and ferns.size() < 4200 and rng.randf() < 0.5 + f:
+			var s4 := rng.randf_range(0.7, 1.4)
+			ferns.append(_xf(Vector3(x4, h4 - 0.05, z4), Vector3(s4, s4, s4), rng.randf() * TAU))
+		elif shrubs.size() < 2000 and rng.randf() < 0.45:
+			var s5 := rng.randf_range(0.6, 1.3)
+			shrubs.append(_xf(Vector3(x4, h4 - 0.08, z4), Vector3(s5, s5 * rng.randf_range(0.8, 1.2), s5), rng.randf() * TAU))
+			shrub_c.append(Color(1, 1, 1).lerp(Color(1.1, 1.05, 0.8), rng.randf() * 0.5))
+	for k in 1100:
+		var x5 := rng.randf_range(-96, 96)
+		var z5 := rng.randf_range(-96, 96)
+		var h5 := _decor_ok(x5, z5, -3.0, 30.0)
+		if h5 < -900.0 or _near_poi(x5, z5):
+			continue
+		var s6 := rng.randf_range(0.12, 0.45) * (2.0 if h5 > 8.0 else 1.0)
+		rocks.append(Transform3D(Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, rng.randf())) * Basis.from_scale(Vector3(s6, s6 * 0.7, s6)), Vector3(x5, h5, z5)))
+	var fern_mat := _wind_mat()
+	fern_mat.set_shader_parameter("strength", 0.4)
+	_multi(factory.nature_mesh("fern_0"), ferns, [], fern_mat, 65.0)
+	_multi(factory.nature_mesh("shrub_0"), shrubs, shrub_c, Game.get_vc_mat(), 85.0, true)
+	_multi(factory.nature_mesh("rock_0"), rocks, [], Game.get_vc_mat(), 70.0)
+	# reeds & cattails around the water
+	var reeds: Array = []
+	tries = 0
+	while reeds.size() < 900 and tries < 20000:
+		tries += 1
+		var c: Vector2 = LAKE if rng.randf() < 0.7 else POND
+		var r: float = LAKE_R if c == LAKE else POND_R
+		var a2 := rng.randf() * TAU
+		var d2 := rng.randf_range(0.7, 1.4) * r
+		var x6 := c.x + cos(a2) * d2
+		var z6 := c.y + sin(a2) * d2
+		var h6 := height_at(x6, z6)
+		if h6 < -0.45 or h6 > 0.35:
+			continue
+		if Vector2(x6, z6).distance_to(Vector2(dock_a.x, dock_a.z) + Vector2(dock_dir.x, dock_dir.z) * 4.0) < 4.5:
+			continue
+		var s7 := rng.randf_range(0.8, 1.3)
+		reeds.append(_xf(Vector3(x6, maxf(h6, -0.45), z6), Vector3(s7, s7, s7), rng.randf() * TAU))
+	var reed_mat := _wind_mat()
+	reed_mat.set_shader_parameter("strength", 0.6)
+	_multi(factory.nature_mesh("cattail_0"), reeds, [], reed_mat, 80.0)
+
+func _build_outer() -> void:
+	# ring of forested land outside the play area, then mountains
+	var inner := 96.0
+	var outer := 340.0
+	var seg := 96
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in seg + 1:
+		var a := i * TAU / seg
+		var d := Vector3(cos(a), 0, sin(a))
+		verts.append(d * inner + Vector3(0, 15.0, 0))
+		verts.append(d * outer + Vector3(0, 15.0, 0))
+		norms.append(Vector3.UP)
+		norms.append(Vector3.UP)
+		cols.append(Color("6aa955"))
+		cols.append(Color("587f55"))
+	for i in seg:
+		var b := i * 2
+		idx.append_array(PackedInt32Array([b, b + 2, b + 1, b + 1, b + 2, b + 3]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 404
+	var kinds := [0, 6, 1, 0, 6, 2, 4, 0]
+	var sets := {}
+	for k in kinds:
+		sets[k] = []
+	for i in 3400:
+		var a2 := rng.randf() * TAU
+		var r := rng.randf_range(91.0, 230.0)
+		var x := cos(a2) * r
+		var z := sin(a2) * r
+		var inside := absf(x) < 99.0 and absf(z) < 99.0
+		if inside and maxf(absf(x), absf(z)) < 90.0:
+			continue
+		var y := height_at(x, z) if inside else 15.0
+		var k2: int = kinds[rng.randi() % kinds.size()]
+		var s := rng.randf_range(1.0, 1.9) * (1.0 + (r - 90.0) / 180.0)
+		sets[k2].append(_xf(Vector3(x, y - 0.2, z), Vector3(s, s, s), rng.randf() * TAU))
+	for k3 in sets.keys():
+		_multi(factory.nature_mesh("tree_%d" % k3), sets[k3], [], Game.get_vc_mat())
+	# mountains
+	for i in 26:
+		var a3 := i * TAU / 26.0 + rng.randf() * 0.1
+		var r2 := rng.randf_range(270.0, 330.0)
+		var h := rng.randf_range(70.0, 130.0)
+		var w := rng.randf_range(90.0, 140.0)
+		var base := Vector3(cos(a3) * r2, 15.0, sin(a3) * r2)
+		var mcol := Color("6f8a7a").lerp(Color("8a8fa3"), rng.randf())
+		var mt := Game.part(self, Game.m_cone, mcol, base + Vector3(0, h * 0.5, 0), Vector3(w, h, w), Vector3(0, rng.randf() * 360, 0))
+		mt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cap := Game.part(self, Game.m_cone, Color("f4f6fb"), base + Vector3(0, h * 0.86, 0), Vector3(w * 0.28, h * 0.28, w * 0.28))
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _poi_body(parent: Node3D, pos: Vector3, size: Vector3, rot_y: float = 0.0) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = pos
+	cs.rotation.y = rot_y
+	b.add_child(cs)
+	parent.add_child(b)
+
+func _spawn_pois() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 909
+	var placed: Array = []
+	var wood := Color("a8784a")
+	var wood_d := Color("7d5232")
+	var stone := Color("a7a9ac")
+	# --- dock
+	var dock := Node3D.new()
+	add_child(dock)
+	dock.position = dock_a
+	dock.rotation.y = atan2(dock_dir.x, dock_dir.z)
+	var deck_y := maxf(height_at(dock_a.x, dock_a.z), 0.2) + 0.25
+	var length := 12.0
+	for i in int(length / 0.5):
+		var z := i * 0.5 + 0.25
+		Game.part(dock, Game.m_box, wood.darkened(0.06 * (i % 3)), Vector3(0, deck_y - dock_a.y, z), Vector3(2.2, 0.12, 0.46))
+	for i in 7:
+		for sx in [-1.0, 1.0]:
+			var lz := i * 2.0
+			var wp := dock_a + dock_dir * lz
+			var gy := height_at(wp.x, wp.z)
+			var ph := deck_y - gy + 0.6
+			Game.part(dock, Game.m_cyl, wood_d, Vector3(sx, deck_y - dock_a.y - ph * 0.5 + 0.3, lz), Vector3(0.22, ph, 0.22))
+	for sx in [-1.05, 1.05]:
+		Game.part(dock, Game.m_box, wood_d, Vector3(sx, deck_y - dock_a.y + 0.45, length - 2.0), Vector3(0.08, 0.08, 4.0))
+	var lamp: Node3D = factory.make("lantern", false, 0.0, 3)
+	lamp.position = Vector3(0.9, deck_y - dock_a.y, length - 0.4)
+	lamp.rotation.y = PI
+	dock.add_child(lamp)
+	var bench: Node3D = factory.make("bench", false, 0.0, 4)
+	bench.position = Vector3(-0.2, deck_y - dock_a.y, length - 3.0)
+	bench.rotation.y = PI * 0.5
+	dock.add_child(bench)
+	var b := StaticBody3D.new()
+	b.collision_layer = 4
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2.2, 0.12, length)
+	cs.shape = bs
+	cs.position = Vector3(0, deck_y - dock_a.y - 0.06, length * 0.5)
+	b.add_child(cs)
+	dock.add_child(b)
+	_set_vis_range(dock, 160.0)
+	# --- signpost
+	var signpost := Node3D.new()
+	add_child(signpost)
+	signpost.position = Vector3(3.4, height_at(3.4, -2.6), -2.6)
+	Game.part(sign, Game.m_cyl, wood_d, Vector3(0, 1.0, 0), Vector3(0.14, 2.0, 0.14))
+	var labels := [["Lake & Dock", Vector2(dock_a.x, dock_a.z)], ["Lily Pond", POND], ["Old Ruins", RUINS], ["Old Camp", CAMP]]
+	for i in labels.size():
+		var tgt: Vector2 = labels[i][1]
+		var dir2 := (tgt - Vector2(signpost.position.x, signpost.position.z)).normalized()
+		var arm := Node3D.new()
+		arm.position = Vector3(0, 1.75 - i * 0.32, 0)
+		arm.rotation.y = atan2(-dir2.y, dir2.x)
+		signpost.add_child(arm)
+		Game.part(arm, Game.m_box, Color("c99a65").darkened(0.05 * i), Vector3(0.55, 0, 0), Vector3(1.0, 0.24, 0.06))
+		Game.part(arm, Game.m_prism, Color("c99a65").darkened(0.05 * i), Vector3(1.12, 0, 0), Vector3(0.24, 0.16, 0.06), Vector3(0, 0, -90))
+		for side in [1.0, -1.0]:
+			var l := Label3D.new()
+			l.text = labels[i][0]
+			l.font_size = 40
+			l.pixel_size = 0.004
+			l.modulate = Color("4a3426")
+			l.outline_size = 0
+			l.double_sided = false
+			l.position = Vector3(0.55, 0, 0.035 * side)
+			l.rotation.y = 0.0 if side > 0 else PI
+			arm.add_child(l)
+	_poi_body(signpost, Vector3(0, 1.0, 0), Vector3(0.2, 2.0, 0.2))
+	# --- well
+	var well := Node3D.new()
+	add_child(well)
+	well.position = Vector3(WELL.x, height_at(WELL.x, WELL.y), WELL.y)
+	for i in 10:
+		var a := i * TAU / 10.0
+		Game.part(well, Game.m_box, stone.darkened(0.06 * (i % 3)), Vector3(cos(a) * 0.75, 0.4, sin(a) * 0.75), Vector3(0.5, 0.8, 0.3), Vector3(0, -rad_to_deg(a) + 90, 0))
+	Game.part(well, Game.m_cyl, Color("2f5f7a"), Vector3(0, 0.55, 0), Vector3(1.2, 0.05, 1.2))
+	for sx in [-0.85, 0.85]:
+		Game.part(well, Game.m_box, wood_d, Vector3(sx, 1.2, 0), Vector3(0.12, 1.6, 0.12))
+	Game.part(well, Game.m_prism, Color("c0614f"), Vector3(0, 2.25, 0), Vector3(2.2, 0.7, 1.4), Vector3(0, 90, 0))
+	Game.part(well, Game.m_cyl, wood, Vector3(0, 1.6, 0), Vector3(0.12, 1.7, 0.12), Vector3(0, 0, 90))
+	Game.part(well, Game.m_pot, Color("8a5a35"), Vector3(0.2, 1.15, 0), Vector3(0.3, 0.3, 0.3), Vector3(180, 0, 0))
+	_poi_body(well, Vector3(0, 0.5, 0), Vector3(1.8, 1.0, 1.8))
+	# --- ruins: ring of mossy standing stones
+	var ruins := Node3D.new()
+	add_child(ruins)
+	ruins.position = Vector3(RUINS.x, height_at(RUINS.x, RUINS.y), RUINS.y)
+	for i in 9:
+		var a2 := i * TAU / 9.0
+		var p2 := Vector3(cos(a2) * 6.0, 0, sin(a2) * 6.0)
+		var gy2 := height_at(ruins.position.x + p2.x, ruins.position.z + p2.z) - ruins.position.y
+		if i == 4:
+			Game.part(ruins, Game.m_box, stone.darkened(0.12), p2 + Vector3(0, gy2 + 0.3, 0), Vector3(2.4, 0.6, 0.8), Vector3(0, -rad_to_deg(a2), 10))
+			continue
+		var hh := rng.randf_range(2.0, 3.2)
+		Game.part(ruins, Game.m_box, stone.darkened(rng.randf() * 0.15), p2 + Vector3(0, gy2 + hh * 0.5 - 0.2, 0), Vector3(0.9, hh, 0.6), Vector3(rng.randf_range(-6, 6), -rad_to_deg(a2), rng.randf_range(-6, 6)))
+		Game.part(ruins, Game.m_sphere_lo, Color("7fb069"), p2 + Vector3(0, gy2 + hh - 0.15, 0), Vector3(0.95, 0.25, 0.7))
+		_poi_body(ruins, p2 + Vector3(0, gy2 + hh * 0.5, 0), Vector3(0.9, hh, 0.6), -a2)
+	Game.part(ruins, Game.m_box, stone.lightened(0.05), Vector3(0, 0.4, 0), Vector3(1.6, 0.8, 1.0))
+	Game.part(ruins, Game.m_box, Color("8fe6ff"), Vector3(0, 1.1, 0), Vector3(0.25, 0.6, 0.25), Vector3(0, 45, 0), false, 2.2)
+	var rl := OmniLight3D.new()
+	rl.light_color = Color("9fe3ff")
+	rl.light_energy = 1.2
+	rl.omni_range = 6.0
+	rl.position = Vector3(0, 1.4, 0)
+	ruins.add_child(rl)
+	_poi_body(ruins, Vector3(0, 0.4, 0), Vector3(1.6, 0.8, 1.0))
+	# --- abandoned camp
+	var camp := Node3D.new()
+	add_child(camp)
+	camp.position = Vector3(CAMP.x, height_at(CAMP.x, CAMP.y), CAMP.y)
+	Game.part(camp, Game.m_prism, Color("7aa36b"), Vector3(-2.5, 1.0, -1.5), Vector3(2.6, 2.0, 3.0), Vector3(0, 30, 0))
+	Game.part(camp, Game.m_prism, Color("4a3426"), Vector3(-1.75, 0.6, -0.2), Vector3(1.0, 1.2, 0.05), Vector3(0, 30, 0))
+	_poi_body(camp, Vector3(-2.5, 0.8, -1.5), Vector3(2.4, 1.6, 2.8), deg_to_rad(30))
+	for i in 8:
+		var a3 := i * TAU / 8.0
+		Game.part(camp, Game.m_sphere, stone, Vector3(cos(a3) * 0.6, 0.08, sin(a3) * 0.6), Vector3(0.3, 0.2, 0.26))
+	Game.part(camp, Game.m_sphere, Color("3d3330"), Vector3(0, 0.05, 0), Vector3(0.8, 0.08, 0.8))
+	for i in 3:
+		var a4 := i * TAU / 3.0 + 0.5
+		var lg: Mesh = factory.nature_mesh("log_0")
+		var lmi := MeshInstance3D.new()
+		lmi.mesh = lg
+		lmi.material_override = Game.get_vc_mat()
+		lmi.position = Vector3(cos(a4) * 2.0, 0.3, sin(a4) * 2.0)
+		lmi.rotation.y = -a4 + PI * 0.5
+		lmi.scale = Vector3(0.55, 0.8, 0.8)
+		camp.add_child(lmi)
+	Game.part(camp, Game.m_box, Color("8a5a35"), Vector3(1.8, 0.3, -2.2), Vector3(0.9, 0.6, 0.6), Vector3(0, 20, 0))
+	Game.part(camp, Game.m_box, Color("6b4532"), Vector3(1.8, 0.62, -2.2), Vector3(0.92, 0.06, 0.62), Vector3(0, 20, 0))
+	_set_vis_range(camp, 140.0)
+	_set_vis_range(ruins, 160.0)
+	# --- fallen logs & boulders (with collision)
+	var logs := 0
+	var tries := 0
+	while logs < 34 and tries < 600:
+		tries += 1
+		var x := rng.randf_range(-86, 86)
+		var z2 := rng.randf_range(-86, 86)
+		var h := _decor_ok(x, z2, 0.6, 12.0)
+		if h < -900.0 or _near_poi(x, z2, 3.0) or forest(x, z2) < -0.2 or path_dist(x, z2) < 3.0:
+			continue
+		var yaw := rng.randf() * TAU
+		var n := Node3D.new()
+		add_child(n)
+		n.position = Vector3(x, h + 0.2, z2)
+		n.rotation.y = yaw
+		var mi := MeshInstance3D.new()
+		mi.mesh = factory.nature_mesh("log_%d" % (logs % 3))
+		mi.material_override = Game.get_vc_mat()
+		n.add_child(mi)
+		_poi_body(n, Vector3(0, 0, 0), Vector3(3.2, 0.6, 0.6))
+		_set_vis_range(n, 110.0)
+		placed.append(Vector3(x, h, z2))
+		placed.append(Vector3(x, h, z2) + Basis(Vector3.UP, yaw) * Vector3(1.3, 0, 0))
+		placed.append(Vector3(x, h, z2) - Basis(Vector3.UP, yaw) * Vector3(1.3, 0, 0))
+		logs += 1
+	var bould := 0
+	tries = 0
+	while bould < 50 and tries < 800:
+		tries += 1
+		var x2 := rng.randf_range(-92, 92)
+		var z3 := rng.randf_range(-92, 92)
+		var h2 := _decor_ok(x2, z3, 0.6, 30.0)
+		if h2 < -900.0 or _near_poi(x2, z3, 3.0) or Vector2(x2, z3).length() < 12.0 or path_dist(x2, z3) < 3.0:
+			continue
+		if h2 < 4.0 and rng.randf() < 0.6:
+			continue
+		var s := rng.randf_range(0.8, 2.0)
+		var n2d := Node3D.new()
+		add_child(n2d)
+		n2d.position = Vector3(x2, h2 - 0.3 * s, z3)
+		n2d.rotation.y = rng.randf() * TAU
+		n2d.scale = Vector3.ONE * s
+		var bm := MeshInstance3D.new()
+		bm.mesh = factory.nature_mesh("boulder_%d" % (bould % 4))
+		bm.material_override = Game.get_vc_mat()
+		n2d.add_child(bm)
+		_poi_body(n2d, Vector3(0, 0.6, 0), Vector3(2.2, 1.4, 1.8))
+		_set_vis_range(n2d, 140.0)
+		placed.append(Vector3(x2, h2, z3))
+		bould += 1
+	return placed
+
+func _starter_camp() -> void:
+	var p := Vector3(-3.0, 0, -2.0)
+	p.y = height_at(p.x, p.z)
+	Net.broadcast("do_place", [next_build, "campfire", p, 0.0, 0])
+	var p2 := Vector3(-3.4, 0, -4.3)
+	p2.y = height_at(p2.x, p2.z)
+	Net.broadcast("do_place", [next_build, "bench", p2, 0.15, 0])
 
 # ---------------------------------------------------------------- resources
 func _grid_key(x: float, z: float) -> String:
@@ -396,12 +816,11 @@ func _free_spot(pts: Array, x: float, z: float, min_d: float) -> bool:
 				return false
 	return true
 
-func _spawn_resources() -> void:
+func _spawn_resources(placed: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
-	var placed: Array = []
-	var plan := [["tree", 520, 2.6, 7.0], ["rock", 110, 2.4, 6.0], ["bush", 110, 1.6, 4.0], ["mushroom", 80, 1.0, 4.0],
-		["flower", 120, 1.0, 3.0], ["stick", 110, 0.8, 2.5], ["pebble", 90, 0.8, 2.5]]
+	var plan := [["tree", 950, 2.3, 9.0], ["rock", 140, 2.4, 6.0], ["bush", 170, 1.6, 4.0], ["mushroom", 150, 1.0, 4.0],
+		["flower", 180, 1.0, 3.0], ["stick", 180, 0.8, 2.5], ["pebble", 130, 0.8, 2.5]]
 	# guaranteed starter goodies near spawn
 	for i in 10:
 		var a := i * TAU / 10.0 + 0.3
@@ -426,12 +845,19 @@ func _spawn_resources() -> void:
 			tries += 1
 			var x := rng.randf_range(-88, 88)
 			var z := rng.randf_range(-88, 88)
-			if Vector2(x, z).length() < avoid:
+			if Vector2(x, z).length() < avoid or _near_poi(x, z, 1.0):
 				continue
 			var h := height_at(x, z)
-			if h < 0.6 or h > 10.0:
+			if h < 0.6 or h > 12.0:
 				continue
-			if typ == "tree" and n1.get_noise_2d(x * 0.7 + 99.0, z * 0.7) < -0.3 and rng.randf() < 0.7:
+			if path_dist(x, z) < (2.2 if typ == "tree" or typ == "rock" else 1.0):
+				continue
+			var fo := forest(x, z)
+			if typ == "tree" and rng.randf() > 0.25 + (fo + 0.3) * 1.4:
+				continue
+			if typ == "mushroom" and fo < -0.1 and rng.randf() < 0.7:
+				continue
+			if typ == "flower" and fo > 0.1 and rng.randf() < 0.7:
 				continue
 			if not _free_spot(placed, x, z, min_d):
 				continue
@@ -453,9 +879,10 @@ func _add_res(typ: String, p: Vector3, rng: RandomNumberGenerator) -> void:
 	match typ:
 		"tree":
 			var roll := rng.randf()
-			kind = 0 if roll < 0.5 else (1 if roll < 0.75 else (2 if roll < 0.85 else (3 if roll < 0.92 else 4)))
+			var kinds := [0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 1, 1, 1, 1, 5, 2, 2, 3, 4, 4]
+			kind = kinds[int(roll * kinds.size()) % kinds.size()]
 			full = factory.tree_model(kind, rng)
-			full.scale = Vector3.ONE * rng.randf_range(0.85, 1.35)
+			full.scale = Vector3.ONE * rng.randf_range(0.85, 1.45)
 			full.rotation.y = rng.randf() * TAU
 			stump = factory.stump_model()
 			stump.visible = false
@@ -591,6 +1018,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_density = 0.006
 	env.fog_sky_affect = 0.25
+	env.fog_height = 1.2
+	env.fog_height_density = 0.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.5
@@ -600,7 +1029,7 @@ func _build_environment() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 90.0
 	sun.light_color = Color("fff1d6")
 	sun.rotation.y = deg_to_rad(35.0)
 	add_child(sun)
@@ -752,6 +1181,8 @@ func _update_sky(delta: float) -> void:
 	env.ambient_light_energy = 0.5 + day_factor * 0.25
 	env.fog_light_color = hor
 	env.fog_density = 0.005 + overcast * 0.012
+	var mist := clampf(1.0 - absf(tod - 0.27) / 0.07, 0.0, 1.0)
+	env.fog_height_density = mist * 0.35 + overcast * 0.05
 	water_mat.set_shader_parameter("night", 1.0 - day_factor)
 	cloud_mat.albedo_color = Color(1, 1, 1).lerp(Color("6f7585"), overcast).lerp(Color("2c3048"), (1.0 - day_factor) * 0.8)
 	cloud_mat.emission = Color(1, 0.75, 0.65) if dusk > 0.3 else Color(1, 1, 1)
@@ -782,12 +1213,161 @@ func _spawn_critters() -> void:
 			add_child(baby)
 			family.append(baby)
 		ducks.append({"family": family, "center": center, "rad": rad, "ang": rng.randf() * TAU, "speed": 0.12 + g * 0.05})
+	for i in 9:
+		var dn := _deer_model(rng.randf() < 0.4, rng.randf() < 0.25)
+		var dp := Vector3(rng.randf_range(-75, 75), 0, rng.randf_range(-75, 75))
+		if is_water(dp) or dp.length() < 15.0:
+			dp = Vector3(rng.randf_range(-70, -30), 0, rng.randf_range(-20, 20))
+		dp.y = height_at(dp.x, dp.z)
+		dn.position = dp
+		add_child(dn)
+		deer.append({"node": dn, "target": dp, "wait": rng.randf_range(0, 4), "phase": 0.0, "flee": 0.0, "graze": 0.0})
+	for g2 in 3:
+		var fl := {"center": Vector3(rng.randf_range(-50, 50), rng.randf_range(16, 26), rng.randf_range(-50, 50)),
+			"rad": rng.randf_range(14, 30), "ang": rng.randf() * TAU, "speed": rng.randf_range(0.15, 0.25), "birds": []}
+		for k in 5:
+			var bird := _bird_model(Color("5a6f8f") if g2 == 0 else (Color("8a5a3c") if g2 == 1 else Color("f2f2f2")))
+			add_child(bird)
+			fl["birds"].append(bird)
+		flocks.append(fl)
 	for i in 18:
 		var bf: Node3D = factory.butterfly_model([Color("ffd166"), Color("ff8fab"), Color("a0c4ff"), Color("ffffff"), Color("cdb4db")][i % 5])
 		add_child(bf)
 		var anchor := Vector3(rng.randf_range(-40, 40), 0, rng.randf_range(-40, 40))
 		bf.position = anchor
 		butterflies.append({"node": bf, "anchor": anchor, "ph": rng.randf() * 10.0})
+
+func _deer_model(buck: bool, fawn: bool) -> Node3D:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	body.name = "Body"
+	root.add_child(body)
+	var c := Color("b07a4a") if not fawn else Color("c98f5a")
+	var s := 0.7 if fawn else 1.0
+	body.scale = Vector3.ONE * s
+	Game.part(body, Game.m_sphere, c, Vector3(0, 1.05, 0), Vector3(0.55, 0.55, 1.15), Vector3.ZERO, true)
+	Game.part(body, Game.m_sphere, Color("f2e6d0"), Vector3(0, 0.92, 0.05), Vector3(0.42, 0.3, 0.8))
+	Game.part(body, Game.m_sphere, Color("fffaf2"), Vector3(0, 1.18, -0.56), Vector3(0.16, 0.2, 0.12))
+	if fawn:
+		for sp in [Vector3(0.18, 1.22, 0.1), Vector3(-0.16, 1.25, -0.15), Vector3(0.1, 1.3, -0.3), Vector3(-0.12, 1.2, 0.3)]:
+			Game.part(body, Game.m_sphere_lo, Color("fff4e0"), sp, Vector3(0.07, 0.05, 0.07))
+	var neck := Node3D.new()
+	neck.name = "Neck"
+	neck.position = Vector3(0, 1.2, 0.42)
+	body.add_child(neck)
+	Game.part(neck, Game.m_cyl, c, Vector3(0, 0.25, 0.08), Vector3(0.2, 0.55, 0.2), Vector3(25, 0, 0), true)
+	Game.part(neck, Game.m_sphere, c, Vector3(0, 0.55, 0.2), Vector3(0.3, 0.3, 0.42), Vector3.ZERO, true)
+	Game.part(neck, Game.m_sphere, Color("3d2a22"), Vector3(0, 0.52, 0.42), Vector3(0.08, 0.07, 0.06))
+	for sx in [-0.1, 0.1]:
+		Game.part(neck, Game.m_sphere_lo, Color("2b2024"), Vector3(sx, 0.6, 0.32), Vector3(0.06, 0.07, 0.04))
+		Game.part(neck, Game.m_sphere, c, Vector3(sx * 2.2, 0.72, 0.12), Vector3(0.1, 0.22, 0.06), Vector3(0, 0, -sx * 400), true)
+		if buck and not fawn:
+			Game.part(neck, Game.m_cyl, Color("e3cfa8"), Vector3(sx * 1.4, 0.88, 0.15), Vector3(0.04, 0.4, 0.04), Vector3(0, 0, -sx * 250))
+			Game.part(neck, Game.m_cyl, Color("e3cfa8"), Vector3(sx * 2.3, 1.0, 0.22), Vector3(0.03, 0.22, 0.03), Vector3(30, 0, -sx * 400))
+	for lp in [Vector3(0.17, 0.85, 0.38), Vector3(-0.17, 0.85, 0.38), Vector3(0.17, 0.85, -0.38), Vector3(-0.17, 0.85, -0.38)]:
+		var leg := Node3D.new()
+		leg.position = lp
+		body.add_child(leg)
+		Game.part(leg, Game.m_cyl, c.darkened(0.1), Vector3(0, -0.42, 0), Vector3(0.09, 0.85, 0.09))
+		Game.part(leg, Game.m_cyl, Color("3d2a22"), Vector3(0, -0.82, 0), Vector3(0.1, 0.08, 0.1))
+	_set_vis_range(root, 120.0)
+	return root
+
+func _update_deer(dd: Dictionary, pp: Vector3, delta: float) -> void:
+	var n: Node3D = dd["node"]
+	if n.position.distance_to(pp) > 90.0:
+		return
+	var body: Node3D = n.get_node("Body")
+	var neck: Node3D = body.get_node("Neck")
+	var to_p := n.position - pp
+	to_p.y = 0.0
+	if to_p.length() < 9.0 and dd["flee"] <= 0.0:
+		dd["flee"] = 3.0
+		var away := n.position + to_p.normalized() * 18.0
+		away.x = clampf(away.x, -88, 88)
+		away.z = clampf(away.z, -88, 88)
+		dd["target"] = away
+	dd["flee"] = maxf(0.0, float(dd["flee"]) - delta)
+	var t: Vector3 = dd["target"]
+	var d := Vector3(t.x - n.position.x, 0, t.z - n.position.z)
+	var moving: bool = d.length() > 0.5 and (dd["wait"] <= 0.0 or dd["flee"] > 0.0)
+	var legs: Array = []
+	for ch in body.get_children():
+		if ch is Node3D and ch.name != "Neck" and ch.get_child_count() == 2:
+			legs.append(ch)
+	if moving:
+		var spd := 7.5 if dd["flee"] > 0.0 else 1.6
+		var step := d.normalized() * spd * delta
+		var np := n.position + step
+		if is_water(np):
+			dd["target"] = n.position
+		else:
+			n.position = np
+		dd["phase"] += delta * spd * 2.4
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z), minf(1.0, 6.0 * delta))
+		var ph: float = dd["phase"]
+		for i in legs.size():
+			legs[i].rotation.x = sin(ph + (PI if i % 3 == 0 else 0.0)) * (0.7 if spd > 3.0 else 0.4)
+		body.position.y = absf(sin(ph)) * (0.25 if spd > 3.0 else 0.03)
+		neck.rotation.x = lerpf(neck.rotation.x, 0.0, minf(1.0, 5.0 * delta))
+	else:
+		if dd["wait"] <= 0.0:
+			dd["wait"] = randf_range(4.0, 10.0)
+		dd["wait"] -= delta
+		for l in legs:
+			l.rotation.x = lerpf(l.rotation.x, 0.0, minf(1.0, 6.0 * delta))
+		body.position.y = 0.0
+		dd["graze"] += delta
+		var graze_down := fmod(float(dd["graze"]), 6.0) < 4.0
+		neck.rotation.x = lerpf(neck.rotation.x, 1.7 if graze_down else 0.0, minf(1.0, 2.0 * delta))
+		if dd["wait"] <= 0.0:
+			var np2 := n.position + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
+			np2.x = clampf(np2.x, -85, 85)
+			np2.z = clampf(np2.z, -85, 85)
+			if not is_water(np2):
+				dd["target"] = np2
+	n.position.y = height_at(n.position.x, n.position.z)
+
+func _bird_model(c: Color) -> Node3D:
+	var root := Node3D.new()
+	Game.part(root, Game.m_sphere_lo, c, Vector3.ZERO, Vector3(0.18, 0.16, 0.36))
+	Game.part(root, Game.m_sphere_lo, c, Vector3(0, 0.06, 0.18), Vector3(0.13, 0.13, 0.13))
+	Game.part(root, Game.m_cone, Color("f2b84b"), Vector3(0, 0.05, 0.28), Vector3(0.05, 0.1, 0.05), Vector3(90, 0, 0))
+	for sx in [-1, 1]:
+		var w := Node3D.new()
+		w.name = "WL" if sx < 0 else "WR"
+		root.add_child(w)
+		Game.part(w, Game.m_box, c.darkened(0.1), Vector3(sx * 0.22, 0, 0), Vector3(0.42, 0.02, 0.18))
+	return root
+
+func _fish_jump(p: Vector3, ang: float) -> void:
+	var f := Node3D.new()
+	add_child(f)
+	var col: Color = [Color("ff8c3a"), Color("b9c7cf"), Color("9fae7c"), Color("f08a6a")][randi() % 4]
+	Game.part(f, Game.m_sphere, col, Vector3.ZERO, Vector3(0.14, 0.18, 0.42), Vector3.ZERO, true)
+	Game.part(f, Game.m_cone, col.darkened(0.1), Vector3(0, 0, -0.26), Vector3(0.18, 0.16, 0.04), Vector3(90, 0, 0))
+	var dir := Vector3(cos(ang + 1.6), 0, sin(ang + 1.6))
+	f.position = p
+	f.rotation.y = atan2(dir.x, dir.z)
+	var end := p + dir * 1.6
+	var tw := f.create_tween()
+	var arc := func(t: float) -> void:
+		f.position = p.lerp(end, t) + Vector3(0, sin(t * PI) * 1.1, 0)
+		f.rotation.x = lerpf(-0.9, 0.9, t)
+	tw.tween_method(arc, 0.0, 1.0, 0.9)
+	tw.tween_callback(f.queue_free)
+	_splash_at(p)
+	get_tree().create_timer(0.9).timeout.connect(func() -> void: _splash_at(end))
+
+func _splash_at(p: Vector3) -> void:
+	var s := Game.particles("splash")
+	s.amount = 12
+	add_child(s)
+	s.global_position = p
+	s.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(s.queue_free)
+	if player and p.distance_to(player.global_position) < 18.0:
+		Sfx.play("splash", 1.4)
 
 func _update_critters(delta: float) -> void:
 	var pp: Vector3 = player.global_position
@@ -831,6 +1411,32 @@ func _update_critters(delta: float) -> void:
 			var dn: Node3D = fam[i]
 			dn.position = Vector3(c.x + cos(a) * r, 0.02 + sin(_t * 2.0 + i) * 0.02, c.y + sin(a) * r)
 			dn.rotation.y = atan2(-sin(a), cos(a))
+	for dd in deer:
+		_update_deer(dd, pp, delta)
+	for fl in flocks:
+		fl["ang"] += delta * fl["speed"]
+		var birds: Array = fl["birds"]
+		for i in birds.size():
+			var bn: Node3D = birds[i]
+			bn.visible = day_factor > 0.3
+			var a: float = fl["ang"] - i * 0.09
+			var c: Vector3 = fl["center"]
+			var r: float = fl["rad"] + (i % 2) * 2.0
+			bn.position = c + Vector3(cos(a) * r, sin(_t * 0.7 + i) * 1.5 + (i % 3) * 0.8, sin(a) * r)
+			bn.rotation.y = atan2(-sin(a), cos(a))
+			bn.rotation.z = 0.25
+			var flap := sin(_t * 14.0 + i * 1.7) * 0.8
+			bn.get_node("WL").rotation.z = flap
+			bn.get_node("WR").rotation.z = -flap
+	_fish_jump_t -= delta
+	if _fish_jump_t <= 0.0:
+		_fish_jump_t = randf_range(2.5, 7.0)
+		var lc: Vector2 = LAKE if randf() < 0.75 else POND
+		var lr: float = LAKE_R if lc == LAKE else POND_R
+		var ang := randf() * TAU
+		var fp := Vector3(lc.x + cos(ang) * lr * randf() * 0.75, 0.0, lc.y + sin(ang) * lr * randf() * 0.75)
+		if is_water(fp) and fp.distance_to(pp) < 60.0:
+			_fish_jump(fp, ang)
 	var show_bf := day_factor > 0.5 and weather != 2
 	for bf in butterflies:
 		var n2d: Node3D = bf["node"]
