@@ -648,7 +648,7 @@ func _spawn_pois() -> Array:
 	var signpost := Node3D.new()
 	add_child(signpost)
 	signpost.position = Vector3(3.4, height_at(3.4, -2.6), -2.6)
-	Game.part(sign, Game.m_cyl, wood_d, Vector3(0, 1.0, 0), Vector3(0.14, 2.0, 0.14))
+	Game.part(signpost, Game.m_cyl, wood_d, Vector3(0, 1.0, 0), Vector3(0.14, 2.0, 0.14))
 	var labels := [["Lake & Dock", Vector2(dock_a.x, dock_a.z)], ["Lily Pond", POND], ["Old Ruins", RUINS], ["Old Camp", CAMP]]
 	for i in labels.size():
 		var tgt: Vector2 = labels[i][1]
