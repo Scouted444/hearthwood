@@ -1,0 +1,82 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: "4.3"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot + export templates
+        run: |
+          cd ~
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_linux.x86_64.zip
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT}-stable_linux.x86_64 ~/godot
+          unzip -q Godot_v${GODOT}-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT}.stable
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT}.stable/
+          rm -f *.zip *.tpz
+
+      - name: Import project
+        run: timeout 300 ~/godot --headless --editor --quit --path . 2>&1 | tail -20 || true
+
+      - name: Script check
+        run: |
+          for f in scripts/*.gd; do
+            echo "== $f"
+            timeout 60 ~/godot --headless --path . --check-only --script "$f" 2>&1 | tee -a check.log | grep -E "ERROR|error" || true
+          done
+          if grep -E "Parse Error|SCRIPT ERROR|Compile Error|Failed to load" check.log; then echo "::error::Script errors"; exit 1; fi
+
+      - name: Self-test (solo play)
+        run: |
+          timeout 180 ~/godot --headless --path . -- --selftest > solo.log 2>&1 || true
+          cat solo.log
+          grep -q "SELFTEST OK" solo.log
+          grep -q "MENU OK" solo.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Invalid assignment|Nonexistent|Cannot call|Failed to load|Trying to call" solo.log; then echo "::error::Runtime errors"; exit 1; fi
+
+      - name: Self-test (multiplayer host + join)
+        run: |
+          timeout 120 ~/godot --headless --path . -- --selftest-host > host.log 2>&1 &
+          sleep 12
+          timeout 90 ~/godot --headless --path . -- --selftest-join > join.log 2>&1 || true
+          wait || true
+          echo "===== HOST"; cat host.log
+          echo "===== JOIN"; cat join.log
+          grep -q "HOST SAW PLAYER" host.log
+          grep -q "HOST GOT BUILD" host.log
+          grep -q "JOIN OK" join.log
+          grep -q "JOIN DONE" join.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Invalid assignment|Nonexistent|Cannot call|Failed to load|Trying to call" host.log join.log; then echo "::error::Runtime errors"; exit 1; fi
+
+      - name: Export Windows build
+        run: |
+          mkdir -p build
+          ~/godot --headless --path . --export-release "Windows Desktop" build/Hearthwood.exe 2>&1 | tail -30
+          ls -la build
+          test -f build/Hearthwood.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hearthwood-Windows
+          path: build/Hearthwood.exe
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd build && zip -q ../Hearthwood-Windows.zip Hearthwood.exe && cd ..
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" Hearthwood-Windows.zip build/Hearthwood.exe --title "Hearthwood $TAG" --notes "Windows build of Hearthwood. Download Hearthwood.exe (or the zip) and double-click to play." --latest
