@@ -377,6 +377,9 @@ func get_vc_mat() -> StandardMaterial3D:
 		vc_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		vc_mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
 		vc_mat.roughness = 0.85
+		vc_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		vc_mat.distance_fade_min_distance = 0.9
+		vc_mat.distance_fade_max_distance = 2.4
 	return vc_mat
 
 var vc_wind: ShaderMaterial
@@ -398,6 +401,14 @@ void vertex() {
 	VERTEX.z += cos(TIME * 0.9 + ph) * h * 0.018 * wind;
 }
 void fragment() {
+	float d = length(VERTEX);
+	if (d < 3.4) {
+		float keep = smoothstep(1.1, 3.4, d);
+		float n = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (keep < n) {
+			discard;
+		}
+	}
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 0.85;
 }

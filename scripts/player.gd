@@ -84,7 +84,7 @@ func _ready() -> void:
 	cam_yaw.add_child(cam_pitch)
 	spring = SpringArm3D.new()
 	spring.spring_length = zoom
-	spring.collision_mask = 1 | 4
+	spring.collision_mask = 1 | 2 | 4
 	spring.margin = 0.2
 	var ss := SphereShape3D.new()
 	ss.radius = 0.2

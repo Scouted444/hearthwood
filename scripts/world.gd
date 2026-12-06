@@ -2118,7 +2118,7 @@ func _shots() -> void:
 	await _wait(3.0)
 	# walking, camera behind
 	Input.action_press("forward")
-	await _wait(1.6)
+	await _wait(2.4)
 	main._shot("03_walk_behind")
 	Input.action_release("forward")
 	# face close-up: camera in front of the character
