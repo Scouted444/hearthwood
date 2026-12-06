@@ -2077,6 +2077,8 @@ func _run_selftest() -> void:
 	match Game.selftest:
 		"solo":
 			await _selftest_solo()
+		"shots":
+			await _shots()
 		"host":
 			await _wait(40.0)
 			print("HOST DONE builds=", builds.size())
@@ -2096,6 +2098,72 @@ func _run_selftest() -> void:
 			await _wait(4.0)
 			print("JOIN DONE builds=", builds.size(), " inv=", player.inv)
 			get_tree().quit()
+
+func _shots() -> void:
+	var p = player
+	p.inv = {"wood": 50, "stone": 50, "fiber": 20, "flower": 10, "axe": 1, "rod": 1}
+	await _wait(3.0)
+	# walking, camera behind
+	Input.action_press("forward")
+	await _wait(1.6)
+	main._shot("03_walk_behind")
+	Input.action_release("forward")
+	# face close-up: camera in front of the character
+	p.yaw = p.model.rotation.y
+	p.pitch = -0.15
+	p.zoom = 2.6
+	await _wait(1.5)
+	main._shot("04_face")
+	# running, side view
+	p.yaw = p.model.rotation.y + PI * 0.5
+	Input.action_press("run")
+	Input.action_press("left")
+	await _wait(0.9)
+	main._shot("05_run_side")
+	Input.action_release("left")
+	Input.action_release("run")
+	await _wait(0.8)
+	p.zoom = 3.2
+	p.set_emote(2)
+	await _wait(1.2)
+	main._shot("06_dance")
+	p.set_emote(1)
+	await _wait(1.0)
+	main._shot("07_wave")
+	p.set_emote(0)
+	p.select_tool(1)
+	p.model.swing()
+	await _wait(0.2)
+	main._shot("08_chop_windup")
+	await _wait(1.0)
+	# landscape
+	p.zoom = 10.0
+	p.pitch = -0.45
+	p.yaw = 0.8
+	await _wait(1.5)
+	main._shot("09_landscape")
+	p.yaw = -2.2
+	await _wait(1.0)
+	main._shot("10_landscape2")
+	# dock
+	p.global_position = dock_a + dock_dir * 6.0 + Vector3(0, 1.0, 0)
+	p.yaw = atan2(dock_dir.x, dock_dir.z)
+	p.zoom = 6.0
+	p.pitch = -0.3
+	await _wait(1.5)
+	main._shot("11_dock")
+	# evening at the starter campfire
+	clock = Game.DAY_LEN * 0.77
+	p.global_position = Vector3(-1.0, height_at(-1.0, 0.5) + 0.5, 0.5)
+	p.yaw = -0.6
+	p.zoom = 5.0
+	await _wait(1.5)
+	main._shot("12_sunset_camp")
+	clock = Game.DAY_LEN * 0.95
+	await _wait(1.5)
+	main._shot("13_night")
+	print("SHOTS DONE")
+	get_tree().quit()
 
 func _selftest_solo() -> void:
 	var p = player

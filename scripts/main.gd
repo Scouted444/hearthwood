@@ -24,6 +24,18 @@ func _ready() -> void:
 		Game.fresh_world = true
 		Game.profile["name"] = "HostBear"
 		start("host")
+	elif "--shots" in args:
+		Game.selftest = "shots"
+		Game.fresh_world = true
+		Game.profile = {"name": "Maple", "skin": 2, "hair": 3, "hair_color": 3, "hat": 0, "hat_color": 1, "outfit": 0, "outfit_color": 2, "pants": 9}
+		show_menu("")
+		await get_tree().create_timer(4.0).timeout
+		_shot("01_menu")
+		Game.profile = {"name": "Maple", "skin": 2, "hair": 3, "hair_color": 3, "hat": 2, "hat_color": 0, "outfit": 1, "outfit_color": 3, "pants": 9}
+		current.avatar.build(Game.profile, false)
+		await get_tree().create_timer(1.0).timeout
+		_shot("02_menu_overalls")
+		start("solo")
 	elif "--selftest-join" in args:
 		Game.selftest = "join"
 		Game.profile["name"] = "JoinBunny"
@@ -33,6 +45,13 @@ func _ready() -> void:
 		start("join")
 	else:
 		show_menu("")
+
+func _shot(name: String) -> void:
+	var dir := ProjectSettings.globalize_path("res://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(dir + "/" + name + ".png")
+	print("SHOT ", name)
 
 func _clear() -> void:
 	if current:
@@ -48,6 +67,8 @@ func show_menu(msg: String) -> void:
 	current = m
 	if msg != "":
 		m.set_status(msg)
+	if Game.selftest == "shots":
+		return
 	if Game.selftest == "solo":
 		print("MENU OK")
 		await get_tree().create_timer(1.0).timeout

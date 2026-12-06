@@ -53,6 +53,14 @@ jobs:
           grep -q "JOIN DONE" join.log
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid get|Invalid set|Invalid access|Invalid operands|Invalid assignment|Nonexistent|Cannot call|Failed to load|Trying to call" host.log join.log; then echo "::error::Runtime errors"; exit 1; fi
 
+      - name: Screenshots (software OpenGL)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null 2>&1
+          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1280x720 -- --shots > shots.log 2>&1 || true
+          grep -E "SHOT|SHOTS|ERROR|SCRIPT|shader|Shader" shots.log | head -60
+          ls -la shots || true
+
       - name: Export Windows build
         run: |
           mkdir -p build
@@ -71,4 +79,7 @@ jobs:
         run: |
           cd build && zip -q ../Hearthwood-Windows.zip Hearthwood.exe && cd ..
           TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" Hearthwood-Windows.zip build/Hearthwood.exe --title "Hearthwood $TAG" --notes "Windows build of Hearthwood. Download Hearthwood.exe (or the zip) and double-click to play." --latest
+          ls shots/*.png > /dev/null 2>&1 && (cd shots && zip -q ../screenshots.zip *.png) || true
+          EXTRA=""
+          [ -f screenshots.zip ] && EXTRA="screenshots.zip"
+          gh release create "$TAG" Hearthwood-Windows.zip build/Hearthwood.exe $EXTRA --title "Hearthwood $TAG" --notes "Windows build of Hearthwood. Download Hearthwood.exe (or the zip) and double-click to play." --latest
