@@ -450,8 +450,14 @@ func nature_mesh(key: String) -> ArrayMesh:
 func _inst(key: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = nature_mesh(key)
-	mi.material_override = Game.get_vc_mat()
+	mi.material_override = mat_for(key)
 	return mi
+
+func mat_for(key: String) -> Material:
+	for pre in ["tree", "bush", "berries", "flower", "shrub", "fern", "cattail"]:
+		if key.begins_with(pre):
+			return Game.get_vc_wind()
+	return Game.get_vc_mat()
 
 func tree_model(kind: int, _rng: RandomNumberGenerator) -> Node3D:
 	_begin()

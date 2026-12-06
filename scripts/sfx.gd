@@ -8,6 +8,8 @@ var pool: Array = []
 var music: AudioStreamPlayer
 var _thread: Thread
 var _music_stream: AudioStreamWAV
+var ambient := {}
+var _amb_target := {}
 
 func _ready() -> void:
 	for i in 10:
@@ -30,14 +32,31 @@ func _ready() -> void:
 	sounds["eat"] = _wav(_mix(_noise(0.07, 0.35, 0.3), _shift(_noise(0.07, 0.35, 0.3), 0.14)))
 	sounds["fail"] = _wav(_sweep(400.0, 220.0, 0.3, 0.4))
 	sounds["chat"] = _wav(_bell(1320.0, 0.15, 0.25))
+	sounds["step"] = _wav(_mix(_noise(0.07, 0.22, 0.25), _sweep(130.0, 80.0, 0.07, 0.22)))
+	for i in 4:
+		sounds["chirp%d" % i] = _wav(_chirp(i))
+	for n in ["crickets", "rain", "water", "fire", "wind"]:
+		var ap := AudioStreamPlayer.new()
+		ap.volume_db = -80.0
+		add_child(ap)
+		ambient[n] = ap
+		_amb_target[n] = 0.0
 	apply_volume()
 	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
 		_thread = Thread.new()
 		_thread.start(_build_music)
 
 func _build_music() -> void:
+	var loops := {"crickets": _crickets(), "rain": _rain_loop(), "water": _water_loop(), "fire": _fire_loop(), "wind": _wind_loop()}
+	call_deferred("_ambient_ready", loops)
 	var s := _make_music()
 	call_deferred("_music_ready", s)
+
+func _ambient_ready(loops: Dictionary) -> void:
+	for n in loops.keys():
+		var ap: AudioStreamPlayer = ambient[n]
+		ap.stream = _wav(loops[n], true)
+		ap.play()
 
 func _music_ready(samples: PackedFloat32Array) -> void:
 	if _thread:
@@ -57,15 +76,125 @@ func apply_volume() -> void:
 		p.volume_db = linear_to_db(max(sv, 0.001))
 	music.volume_db = linear_to_db(max(float(Game.settings.get("music", 0.5)) * 0.6, 0.001))
 
-func play(name: String, pitch: float = 1.0) -> void:
+func play(name: String, pitch: float = 1.0, vol: float = 1.0) -> void:
 	if not sounds.has(name):
 		return
+	var sv := float(Game.settings.get("sfx", 0.8))
 	for p in pool:
 		if not p.playing:
 			p.stream = sounds[name]
 			p.pitch_scale = pitch * randf_range(0.95, 1.05)
+			p.volume_db = linear_to_db(maxf(sv * vol, 0.001))
 			p.play()
 			return
+
+## Set how loud an ambient loop should be (0..1); it fades smoothly.
+func set_ambient(name: String, v: float) -> void:
+	_amb_target[name] = clampf(v, 0.0, 1.0)
+
+func _process(delta: float) -> void:
+	var sv := float(Game.settings.get("sfx", 0.8))
+	for n in ambient.keys():
+		var ap: AudioStreamPlayer = ambient[n]
+		var cur := db_to_linear(ap.volume_db)
+		var tgt := float(_amb_target[n]) * sv
+		cur = move_toward(cur, tgt, delta * 0.5)
+		ap.volume_db = linear_to_db(maxf(cur, 0.0001))
+
+# ---------------------------------------------------------------- ambience synthesis
+func _chirp(v: int) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 900 + v
+	var out := PackedFloat32Array()
+	out.resize(int(0.7 * RATE))
+	var t0 := 0.0
+	for k in rng.randi_range(2, 5):
+		var dur := rng.randf_range(0.04, 0.09)
+		var f0 := rng.randf_range(2600.0, 3400.0)
+		var f1 := f0 + rng.randf_range(-900.0, 1400.0)
+		var n := int(dur * RATE)
+		var ph := 0.0
+		var off := int(t0 * RATE)
+		for i in n:
+			var t := float(i) / n
+			ph += TAU * lerpf(f0, f1, t) / RATE
+			if off + i < out.size():
+				out[off + i] += sin(ph) * sin(t * PI) * 0.35
+		t0 += dur + rng.randf_range(0.02, 0.08)
+	return out
+
+func _crickets() -> PackedFloat32Array:
+	var n := int(4.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for c in 3:
+		var f := 4300.0 + c * 450.0
+		var period := 0.55 + c * 0.17
+		var t0 := rng.randf() * period
+		while t0 < 4.0 - 0.2:
+			var off := int(t0 * RATE)
+			var len2 := int(0.12 * RATE)
+			for i in len2:
+				var t := float(i) / RATE
+				var gate := 0.5 + 0.5 * sin(TAU * 32.0 * t)
+				if off + i < n:
+					out[off + i] += sin(TAU * f * t) * gate * sin(float(i) / len2 * PI) * 0.12
+			t0 += period
+	return out
+
+func _rain_loop() -> PackedFloat32Array:
+	var n := int(3.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.35)
+		lp2 = lerpf(lp2, lp, 0.5)
+		var drop := 0.0
+		if randf() < 0.002:
+			drop = randf_range(0.3, 0.6)
+		out[i] = lp2 * 0.35 + drop
+	return out
+
+func _water_loop() -> PackedFloat32Array:
+	var n := int(5.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.04)
+		var swell := 0.5 + 0.5 * sin(TAU * t / 2.5)
+		out[i] = lp * 1.6 * swell
+	return out
+
+func _fire_loop() -> PackedFloat32Array:
+	var n := int(3.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var crack := 0.0
+	for i in n:
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.03)
+		if randf() < 0.0012:
+			crack = randf_range(0.4, 0.9)
+		crack *= 0.985
+		out[i] = lp * 0.9 + randf_range(-1.0, 1.0) * crack * 0.5
+	return out
+
+func _wind_loop() -> PackedFloat32Array:
+	var n := int(6.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.02)
+		out[i] = lp * 1.4 * (0.6 + 0.4 * sin(TAU * t / 6.0))
+	return out
 
 # ---------------------------------------------------------------- synthesis helpers
 func _wav(samples: PackedFloat32Array, loop: bool = false, rate: int = RATE) -> AudioStreamWAV:

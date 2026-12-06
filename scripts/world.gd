@@ -47,6 +47,8 @@ var butterflies: Array = []
 var deer: Array = []
 var flocks: Array = []
 var _fish_jump_t := 5.0
+var _chirp_t := 3.0
+var push_mats: Array = []
 var paths: Array = []
 var pois: Array = []
 var dock_a := Vector3.ZERO
@@ -361,13 +363,25 @@ func _wind_mat() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_toon, specular_disabled;
+render_mode cull_disabled, diffuse_toon, specular_disabled, world_vertex_coords;
 uniform float strength = 1.0;
+uniform float wind = 1.0;
+uniform vec3 push_pos = vec3(0.0, -999.0, 0.0);
+uniform vec3 push_pos2 = vec3(0.0, -999.0, 0.0);
 void vertex() {
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = max(VERTEX.y, 0.0);
-	VERTEX.x += sin(TIME * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.09 * h * strength;
-	VERTEX.z += cos(TIME * 1.3 + wp.z * 0.3) * 0.06 * h * strength;
+	vec3 base = MODEL_MATRIX[3].xyz;
+	float h = max(VERTEX.y - base.y, 0.0);
+	float gust = 0.6 + 0.4 * sin(TIME * 0.35 + base.x * 0.02);
+	VERTEX.x += sin(TIME * 1.7 + VERTEX.x * 0.35 + VERTEX.z * 0.2) * 0.09 * h * strength * wind * gust;
+	VERTEX.z += cos(TIME * 1.3 + VERTEX.z * 0.3) * 0.06 * h * strength * wind * gust;
+	vec2 d = base.xz - push_pos.xz;
+	float push = (1.0 - smoothstep(0.2, 1.3, length(d))) * step(abs(base.y - push_pos.y), 2.0);
+	VERTEX.xz += normalize(d + vec2(0.0001)) * push * h * 0.9;
+	VERTEX.y -= push * h * 0.35;
+	vec2 d2 = base.xz - push_pos2.xz;
+	float push2 = (1.0 - smoothstep(0.2, 1.3, length(d2))) * step(abs(base.y - push_pos2.y), 2.0);
+	VERTEX.xz += normalize(d2 + vec2(0.0001)) * push2 * h * 0.9;
+	VERTEX.y -= push2 * h * 0.35;
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -376,6 +390,7 @@ void fragment() {
 """
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	push_mats.append(m)
 	return m
 
 func _multi(mesh: Mesh, xforms: Array, cols: Array, mat: Material, vis: float = 0.0, shadows: bool = false) -> void:
@@ -491,7 +506,7 @@ func _build_decor() -> void:
 	var fern_mat := _wind_mat()
 	fern_mat.set_shader_parameter("strength", 0.4)
 	_multi(factory.nature_mesh("fern_0"), ferns, [], fern_mat, 65.0)
-	_multi(factory.nature_mesh("shrub_0"), shrubs, shrub_c, Game.get_vc_mat(), 85.0, true)
+	_multi(factory.nature_mesh("shrub_0"), shrubs, shrub_c, Game.get_vc_wind(), 85.0, true)
 	_multi(factory.nature_mesh("rock_0"), rocks, [], Game.get_vc_mat(), 70.0)
 	# reeds & cattails around the water
 	var reeds: Array = []
@@ -572,7 +587,7 @@ func _build_outer() -> void:
 		var s := rng.randf_range(1.0, 1.9) * (1.0 + (r - 90.0) / 180.0)
 		sets[k2].append(_xf(Vector3(x, y - 0.2, z), Vector3(s, s, s), rng.randf() * TAU))
 	for k3 in sets.keys():
-		_multi(factory.nature_mesh("tree_%d" % k3), sets[k3], [], Game.get_vc_mat())
+		_multi(factory.nature_mesh("tree_%d" % k3), sets[k3], [], Game.get_vc_wind())
 	# mountains
 	for i in 26:
 		var a3 := i * TAU / 26.0 + rng.randf() * 0.1
@@ -1395,6 +1410,8 @@ func _update_critters(delta: float) -> void:
 			n.position.y = height_at(n.position.x, n.position.z)
 			var body_n: Node3D = n.get_node("B")
 			body_n.scale.y = 1.0 + sin(_t * 3.0 + n.position.x) * 0.03
+			var nib := sin(_t * 0.9 + n.position.z)
+			body_n.rotation.x = (0.35 + sin(_t * 18.0) * 0.04) if nib > 0.6 else 0.0
 			if b["wait"] <= 0.0:
 				var np := n.position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
 				np.x = clampf(np.x, -85, 85)
@@ -1411,6 +1428,8 @@ func _update_critters(delta: float) -> void:
 			var dn: Node3D = fam[i]
 			dn.position = Vector3(c.x + cos(a) * r, 0.02 + sin(_t * 2.0 + i) * 0.02, c.y + sin(a) * r)
 			dn.rotation.y = atan2(-sin(a), cos(a))
+			var dip := fmod(_t * 0.23 + i * 0.37 + f["speed"] * 10.0, 1.0)
+			dn.rotation.x = sin(clampf((dip - 0.9) / 0.1, 0.0, 1.0) * PI) * 1.1
 	for dd in deer:
 		_update_deer(dd, pp, delta)
 	for fl in flocks:
@@ -1478,6 +1497,7 @@ func _process(delta: float) -> void:
 		if c.position.x > 220.0:
 			c.position.x = -220.0
 	_animate_builds(delta)
+	_alive(delta)
 	_garden_t -= delta
 	if _garden_t <= 0.0:
 		_garden_t = 1.0
@@ -1488,6 +1508,53 @@ func _process(delta: float) -> void:
 		_update_clock_ui()
 	if Net.is_host():
 		_host_tick(delta)
+
+func _alive(delta: float) -> void:
+	if player == null:
+		return
+	var pp: Vector3 = player.global_position
+	var w := 1.0 + overcast * 0.8 + (0.6 if weather == 2 else 0.0)
+	Game.get_vc_wind().set_shader_parameter("wind", w)
+	var other := Vector3(0, -999, 0)
+	var best := 12.0
+	for id in avatars.keys():
+		var ap: Vector3 = avatars[id].global_position
+		var dd := ap.distance_to(pp)
+		if dd < best:
+			best = dd
+			other = ap
+	for m in push_mats:
+		m.set_shader_parameter("push_pos", pp)
+		m.set_shader_parameter("push_pos2", other)
+		m.set_shader_parameter("wind", w)
+	# ambience
+	var day := day_factor > 0.45
+	Sfx.set_ambient("crickets", (1.0 - day_factor) * (0.0 if weather == 2 else 0.55))
+	Sfx.set_ambient("rain", 0.7 if weather == 2 else 0.0)
+	Sfx.set_ambient("wind", 0.12 + overcast * 0.25 + clampf((pp.y - 4.0) / 10.0, 0.0, 0.3))
+	var wd := minf(Vector2(pp.x, pp.z).distance_to(LAKE) - LAKE_R, Vector2(pp.x, pp.z).distance_to(POND) - POND_R)
+	Sfx.set_ambient("water", clampf(1.0 - wd / 14.0, 0.0, 1.0) * 0.45)
+	var fd := 99.0
+	for b in builds.values():
+		if b["type"] == "campfire":
+			fd = minf(fd, b["pos"].distance_to(pp))
+	Sfx.set_ambient("fire", clampf(1.0 - fd / 9.0, 0.0, 1.0) * 0.7)
+	_chirp_t -= delta
+	if _chirp_t <= 0.0:
+		_chirp_t = randf_range(1.2, 5.0)
+		if day and weather != 2:
+			var f := forest(pp.x, pp.z)
+			Sfx.play("chirp%d" % (randi() % 4), randf_range(0.85, 1.25), randf_range(0.12, 0.3) * (1.2 if f > 0.0 else 0.8))
+	# remote players turn their heads toward you when close
+	for id in avatars.keys():
+		var a = avatars[id]
+		var to: Vector3 = pp - a.global_position
+		var rel := 0.0
+		if to.length() < 7.0 and int(a.action) == 0:
+			rel = clampf(wrapf(atan2(to.x, to.z) - a.rotation.y, -PI, PI), -1.1, 1.1)
+			if absf(wrapf(atan2(to.x, to.z) - a.rotation.y, -PI, PI)) > 1.9:
+				rel = 0.0
+		a.look_yaw = lerpf(float(a.look_yaw), rel, minf(1.0, delta * 3.0))
 
 func _update_clock_ui() -> void:
 	var tod := time_of_day()

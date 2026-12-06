@@ -161,6 +161,7 @@ var m_cone: CylinderMesh
 var m_pot: CylinderMesh
 var m_prism: PrismMesh
 var m_torus: TorusMesh
+var m_capsule: CapsuleMesh
 var _mats := {}
 var _outline: StandardMaterial3D
 var _ghost_ok: StandardMaterial3D
@@ -188,6 +189,11 @@ func _ready() -> void:
 	m_pot.top_radius = 0.5
 	m_pot.bottom_radius = 0.36
 	m_prism = PrismMesh.new()
+	m_capsule = CapsuleMesh.new()
+	m_capsule.radius = 0.5
+	m_capsule.height = 2.0
+	m_capsule.radial_segments = 14
+	m_capsule.rings = 4
 	m_torus = TorusMesh.new()
 	m_torus.inner_radius = 0.38
 	m_torus.outer_radius = 0.5
@@ -323,6 +329,19 @@ func particles(kind: String) -> CPUParticles3D:
 			p.initial_velocity_max = 3.5
 			p.gravity = Vector3(0, -9.8, 0)
 			p.color = Color(0.8, 0.93, 1.0, 0.9)
+		"dust":
+			p.amount = 8
+			p.lifetime = 0.7
+			p.one_shot = true
+			p.explosiveness = 0.9
+			p.direction = Vector3.UP
+			p.spread = 80.0
+			p.initial_velocity_min = 0.6
+			p.initial_velocity_max = 1.4
+			p.gravity = Vector3(0, -0.5, 0)
+			p.scale_amount_min = 1.2
+			p.scale_amount_max = 2.4
+			p.color = Color(0.86, 0.8, 0.68, 0.55)
 		"sparkle":
 			p.amount = 16
 			p.lifetime = 1.0
@@ -355,6 +374,33 @@ func get_vc_mat() -> StandardMaterial3D:
 		vc_mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
 		vc_mat.roughness = 0.85
 	return vc_mat
+
+var vc_wind: ShaderMaterial
+
+## Vertex-coloured toon material whose upper parts sway in the wind (trees, bushes, shrubs, flowers).
+func get_vc_wind() -> ShaderMaterial:
+	if vc_wind == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode diffuse_toon, specular_toon;
+uniform float wind = 1.0;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	float h = max(VERTEX.y - 0.25, 0.0);
+	float ph = wp.x * 0.13 + wp.z * 0.11;
+	float s = sin(TIME * 1.1 + ph) * 0.6 + sin(TIME * 2.3 + ph * 1.7) * 0.25 + sin(TIME * 5.1 + ph * 3.0 + VERTEX.y) * 0.08;
+	VERTEX.x += s * h * 0.03 * wind;
+	VERTEX.z += cos(TIME * 0.9 + ph) * h * 0.018 * wind;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.85;
+}
+"""
+		vc_wind = ShaderMaterial.new()
+		vc_wind.shader = sh
+	return vc_wind
 
 ## parts: Array of [Mesh, Transform3D, Color]. Cached by key.
 func merged(key: String, parts: Array) -> ArrayMesh:

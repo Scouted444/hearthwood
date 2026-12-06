@@ -68,16 +68,17 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(52.0)
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.32
-	cap.height = 1.3
+	cap.radius = 0.3
+	cap.height = 1.7
 	cs.shape = cap
-	cs.position = Vector3(0, 0.65, 0)
+	cs.position = Vector3(0, 0.85, 0)
 	add_child(cs)
 	model = AvatarS.new()
 	add_child(model)
 	model.build(Game.profile, false)
+	model.is_local = true
 	cam_yaw = Node3D.new()
-	cam_yaw.position = Vector3(0, 1.35, 0)
+	cam_yaw.position = Vector3(0, 1.6, 0)
 	add_child(cam_yaw)
 	cam_pitch = Node3D.new()
 	cam_yaw.add_child(cam_pitch)
@@ -262,7 +263,7 @@ func _physics_process(delta: float) -> void:
 		if fstate == 1 or fstate == 2:
 			_end_fishing("You walked away and reeled in.")
 	var running := Input.is_action_pressed("run") and not _ui_blocked()
-	var spd := 6.8 if running else 4.2
+	var spd := 6.6 if running else 3.9
 	swimming = global_position.y < -0.75 and world.is_water(global_position)
 	if swimming:
 		spd *= 0.55
@@ -301,13 +302,20 @@ func _update_model(delta: float, dir: Vector3) -> void:
 	model.tool = tool
 	model.action = action if action != 0 else (2 if fstate != 0 else 0)
 	model.bobber = bobber_pos
+	var fwd_yaw := yaw + PI
+	var rel := wrapf(fwd_yaw - model.rotation.y, -PI, PI)
+	if absf(rel) > 1.9 or action != 0:
+		rel = 0.0
+	model.look_yaw = clampf(rel, -1.0, 1.0)
+	model.look_pitch = clampf(-pitch * 0.45 - 0.1, -0.4, 0.4) if action == 0 else 0.0
+	var want_fov := 78.0 if model.speed > 5.5 else 70.0
+	cam.fov = lerpf(cam.fov, want_fov, minf(1.0, delta * 4.0))
 
 func _stand_up() -> void:
 	action = 0
 	emote = 0
 	collision_mask = 1 | 2 | 4
 	global_position = _rest_pos + Vector3(0, 0.3, 0) + model.global_transform.basis.z * 1.0
-	model.rotation.x = 0.0
 
 # ---------------------------------------------------------------- per-frame logic
 func _process(delta: float) -> void:
@@ -509,8 +517,8 @@ func try_interact_build(b: Dictionary) -> void:
 			action = 3
 			emote = 0
 			collision_mask = 0
-			_rest_pos = b["pos"] + Vector3(0, 0.45, 0)
-			model.rotation.y = b["rot"] + PI
+			_rest_pos = b["pos"] + Basis(Vector3.UP, b["rot"]) * Vector3(0, 0.62, 0.95)
+			model.rotation.y = b["rot"]
 			spawn_point = b["pos"] + Basis(Vector3.UP, b["rot"]) * Vector3(1.4, 0.3, 0)
 			hud.toast("Zzz... (the night passes when everyone is asleep)", Color("6a7ac0"))
 			hud.fade_to(0.45, 1.0)
@@ -532,7 +540,7 @@ func try_interact_build(b: Dictionary) -> void:
 				action = 4
 				emote = 0
 				collision_mask = 0
-				_rest_pos = b["pos"] + Vector3(0, 0.12, 0)
+				_rest_pos = b["pos"] + Basis(Vector3.UP, b["rot"]) * Vector3(0, 0.0, -0.1)
 				model.rotation.y = b["rot"]
 
 func _seed_choice() -> String:
