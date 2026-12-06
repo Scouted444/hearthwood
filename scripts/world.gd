@@ -2100,6 +2100,7 @@ func _run_selftest() -> void:
 			get_tree().quit()
 
 func _shots() -> void:
+	print("T+ world ready ", Time.get_ticks_msec())
 	var p = player
 	p.inv = {"wood": 50, "stone": 50, "fiber": 20, "flower": 10, "axe": 1, "rod": 1}
 	await _wait(3.0)

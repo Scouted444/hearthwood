@@ -57,8 +57,9 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null 2>&1
-          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1280x720 -- --shots > shots.log 2>&1 || true
-          grep -E "SHOT|SHOTS|ERROR|SCRIPT|shader|Shader" shots.log | head -60
+          timeout 1200 xvfb-run -a -s "-screen 0 1280x720x24" ~/godot --path . --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 1280x720 -- --shots > shots.log 2>&1 || true
+          grep -E "SHOT|SHOTS|ERROR|SCRIPT|shader|Shader|T\+" shots.log | head -80
+          tail -15 shots.log
           ls -la shots || true
 
       - name: Export Windows build

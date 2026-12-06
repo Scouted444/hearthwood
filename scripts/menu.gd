@@ -154,8 +154,8 @@ func _ui() -> void:
 	var panel2 := PanelContainer.new()
 	root.add_child(panel2)
 	panel2.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	panel2.offset_left = -470
-	panel2.offset_top = -330
+	panel2.offset_left = -440
+	panel2.offset_top = -380
 	panel2.offset_right = -30
 	panel2.offset_bottom = -24
 	v = VBoxContainer.new()
@@ -176,25 +176,25 @@ func _ui() -> void:
 	ip_edit = LineEdit.new()
 	ip_edit.text = str(Game.settings.get("last_ip", "127.0.0.1"))
 	ip_edit.placeholder_text = "Host IP (e.g. 192.168.1.20)"
-	ip_edit.custom_minimum_size = Vector2(260, 40)
+	ip_edit.custom_minimum_size = Vector2(200, 40)
 	jrow.add_child(ip_edit)
 	var bj := _btn("Join Friend", func() -> void: _go("join"))
 	bj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	jrow.add_child(bj)
 	fresh_check = CheckBox.new()
-	fresh_check.text = "Start a brand-new world (when playing solo / hosting)"
+	fresh_check.text = "Start a brand-new world"
 	fresh_check.button_pressed = not Game.has_world_save()
 	v.add_child(fresh_check)
 	status = _lbl("", 16, Color("c0614f"))
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.custom_minimum_size = Vector2(420, 0)
+	status.custom_minimum_size = Vector2(380, 0)
 	v.add_child(status)
 	var qrow := HBoxContainer.new()
 	v.add_child(qrow)
 	qrow.add_child(_btn("Quit", func() -> void: get_tree().quit()))
 	var tip := _lbl("Friends on the same Wi-Fi join with your local IP (shown in the Esc menu while hosting).", 13, Color("8a6a4f"))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.custom_minimum_size = Vector2(420, 0)
+	tip.custom_minimum_size = Vector2(380, 0)
 	v.add_child(tip)
 
 func _lbl(text: String, size: int, col: Color = Color("4a3426")) -> Label:

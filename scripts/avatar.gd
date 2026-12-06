@@ -103,21 +103,21 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 	hips = Node3D.new()
 	hips.position = Vector3(0, HIP_Y, 0)
 	rig.add_child(hips)
-	Game.part(hips, Game.m_sphere, ocol if outfit == 5 else leg_col, Vector3(0, -0.02, 0), Vector3(0.38, 0.28, 0.26), Vector3.ZERO, true)
+	Game.part(hips, Game.m_sphere, ocol if outfit == 5 else leg_col, Vector3(0, -0.02, 0), Vector3(0.44, 0.3, 0.3), Vector3.ZERO, true)
 	spine = Node3D.new()
 	spine.position = Vector3(0, 0.06, 0)
 	hips.add_child(spine)
-	body_mesh = Game.part(spine, Game.m_sphere, top_col, Vector3(0, 0.24, 0), Vector3(0.42, 0.54, 0.28), Vector3.ZERO, true)
-	for sx in [-0.17, 0.17]:
-		Game.part(spine, Game.m_sphere, top_col if outfit != 6 else ocol, Vector3(sx, 0.4, 0), Vector3(0.16, 0.13, 0.17), Vector3.ZERO, true)
-	Game.part(spine, Game.m_cyl, skin, Vector3(0, 0.52, 0), Vector3(0.1, 0.1, 0.1))
+	body_mesh = Game.part(spine, Game.m_sphere, top_col, Vector3(0, 0.24, 0), Vector3(0.5, 0.56, 0.32), Vector3.ZERO, true)
+	for sx in [-0.19, 0.19]:
+		Game.part(spine, Game.m_sphere, top_col if outfit != 6 else ocol, Vector3(sx, 0.39, 0), Vector3(0.2, 0.16, 0.2), Vector3.ZERO, true)
+	Game.part(spine, Game.m_cyl, skin, Vector3(0, 0.52, 0), Vector3(0.12, 0.1, 0.12))
 	match outfit:
 		0:
 			Game.part(spine, Game.m_torus, top_col.lightened(0.25), Vector3(0, 0.47, 0), Vector3(0.22, 0.32, 0.18))
 			for i in 2:
-				Game.part(spine, Game.m_box, top_col.lightened(0.3), Vector3(0, 0.14 + i * 0.12, 0.125), Vector3(0.22, 0.022, 0.04), Vector3(-8, 0, 0))
+				Game.part(spine, Game.m_box, top_col.lightened(0.3), Vector3(0, 0.14 + i * 0.12, 0.145), Vector3(0.26, 0.022, 0.04), Vector3(-8, 0, 0))
 		1:
-			Game.part(spine, Game.m_box, ocol, Vector3(0, 0.17, 0.12), Vector3(0.24, 0.22, 0.06), Vector3(-6, 0, 0), true)
+			Game.part(spine, Game.m_box, ocol, Vector3(0, 0.17, 0.14), Vector3(0.26, 0.22, 0.06), Vector3(-6, 0, 0), true)
 			for sx in [-0.08, 0.08]:
 				Game.part(spine, Game.m_box, ocol, Vector3(sx, 0.36, 0.08), Vector3(0.04, 0.22, 0.04), Vector3(-25, 0, 0))
 				Game.part(spine, Game.m_sphere_lo, Color("f2d35c"), Vector3(sx, 0.27, 0.155), Vector3(0.035, 0.035, 0.02))
@@ -146,22 +146,22 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 				Game.part(spine, Game.m_box, ocol, Vector3(sx * 0.13, 0.23, 0.03), Vector3(0.15, 0.5, 0.27), Vector3(0, sx * 14, 0), true)
 			Game.part(spine, Game.m_box, ocol.darkened(0.1), Vector3(0, 0.46, -0.06), Vector3(0.34, 0.07, 0.18))
 	# legs: thigh -> knee -> shoe
-	thigh_l = _seg(hips, Vector3(0.1, -0.05, 0), 0.43, 0.16, leg_col)
-	thigh_r = _seg(hips, Vector3(-0.1, -0.05, 0), 0.43, 0.16, leg_col)
-	knee_l = _seg(thigh_l, Vector3(0, -0.42, 0), 0.42, 0.13, shin_col)
-	knee_r = _seg(thigh_r, Vector3(0, -0.42, 0), 0.42, 0.13, shin_col)
+	thigh_l = _seg(hips, Vector3(0.11, -0.05, 0), 0.43, 0.2, leg_col)
+	thigh_r = _seg(hips, Vector3(-0.11, -0.05, 0), 0.43, 0.2, leg_col)
+	knee_l = _seg(thigh_l, Vector3(0, -0.42, 0), 0.42, 0.17, shin_col)
+	knee_r = _seg(thigh_r, Vector3(0, -0.42, 0), 0.42, 0.17, shin_col)
 	for kn in [knee_l, knee_r]:
-		Game.part(kn, Game.m_sphere, shoe, Vector3(0, -0.42, 0.05), Vector3(0.14, 0.1, 0.27), Vector3.ZERO, true)
-		Game.part(kn, Game.m_box, cream, Vector3(0, -0.46, 0.05), Vector3(0.13, 0.025, 0.25))
+		Game.part(kn, Game.m_sphere, shoe, Vector3(0, -0.42, 0.05), Vector3(0.17, 0.12, 0.3), Vector3.ZERO, true)
+		Game.part(kn, Game.m_box, cream, Vector3(0, -0.465, 0.05), Vector3(0.16, 0.03, 0.28))
 	# arms: shoulder -> elbow -> hand
 	var sleeve := ocol if outfit == 6 else top_col
-	arm_l = _seg(spine, Vector3(0.24, 0.4, 0), 0.28, 0.12, sleeve)
-	arm_r = _seg(spine, Vector3(-0.24, 0.4, 0), 0.28, 0.12, sleeve)
+	arm_l = _seg(spine, Vector3(0.27, 0.39, 0), 0.28, 0.15, sleeve)
+	arm_r = _seg(spine, Vector3(-0.27, 0.39, 0), 0.28, 0.15, sleeve)
 	var fore := skin if short_sleeves else sleeve
-	elbow_l = _seg(arm_l, Vector3(0, -0.27, 0), 0.24, 0.1, fore)
-	elbow_r = _seg(arm_r, Vector3(0, -0.27, 0), 0.24, 0.1, fore)
+	elbow_l = _seg(arm_l, Vector3(0, -0.27, 0), 0.24, 0.13, fore)
+	elbow_r = _seg(arm_r, Vector3(0, -0.27, 0), 0.24, 0.13, fore)
 	for el in [elbow_l, elbow_r]:
-		Game.part(el, Game.m_sphere, skin, Vector3(0, -0.27, 0.01), Vector3(0.1, 0.11, 0.09), Vector3.ZERO, true)
+		Game.part(el, Game.m_sphere, skin, Vector3(0, -0.27, 0.01), Vector3(0.12, 0.13, 0.11), Vector3.ZERO, true)
 	hand_r = Node3D.new()
 	hand_r.position = Vector3(0, -0.28, 0.02)
 	elbow_r.add_child(hand_r)
@@ -171,7 +171,7 @@ func build(p: Dictionary, show_name: bool = false) -> void:
 	spine.add_child(head)
 	head_root = Node3D.new()
 	head_root.position = Vector3(0, -0.04, 0.01)
-	head_root.scale = Vector3.ONE * 0.6
+	head_root.scale = Vector3.ONE * 0.64
 	head.add_child(head_root)
 	Game.part(head_root, Game.m_sphere, skin, Vector3(0, 0.33, 0), Vector3(0.8, 0.78, 0.76), Vector3.ZERO, true)
 	for sx in [-0.39, 0.39]:
@@ -577,7 +577,7 @@ func _process(delta: float) -> void:
 	_rotj(elbow_r, elr, f)
 	_root_tilt = lerpf(_root_tilt, tilt, 1.0 - exp(-6.0 * delta))
 	rig.rotation.x = _root_tilt
-	body_mesh.scale.y = 0.54 + breathe * (0.008 if action != 3 else 0.02)
+	body_mesh.scale.y = 0.56 + breathe * (0.008 if action != 3 else 0.02)
 	if tail:
 		tail.rotation.x = sin(ph) * 0.3 * k + sin(_t * 2.0) * 0.06 + (0.3 if airborne else 0.0)
 		tail.rotation.z = sin(ph * 0.5) * 0.15 * k + sin(_t * 1.7) * 0.05

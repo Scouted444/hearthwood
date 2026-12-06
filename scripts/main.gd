@@ -51,7 +51,7 @@ func _shot(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(dir + "/" + name + ".png")
-	print("SHOT ", name)
+	print("SHOT ", name, " T+", Time.get_ticks_msec())
 
 func _clear() -> void:
 	if current:
