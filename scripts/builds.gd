@@ -63,7 +63,10 @@ func _ghostify(n: Node) -> void:
 # ---------------------------------------------------------------- primitives
 func _p(mesh: Mesh, c: Color, pos: Vector3, scl: Vector3, rot: Vector3, emis: float) -> MeshInstance3D:
 	if collecting and emis == 0.0:
-		_parts.append([mesh, Game.tf(pos, scl, rot), c])
+		var m := mesh
+		if m == Game.m_sphere or m == Game.m_sphere_lo:
+			m = Game.m_sphere_tiny if _tiny else Game.m_sphere_lo
+		_parts.append([m, Game.tf(pos, scl, rot), c])
 		return null
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -392,6 +395,7 @@ func _fish_trophy() -> void:
 
 # ---------------------------------------------------------------- nature models (merged into single meshes)
 var collecting := false
+var _tiny := false
 var _parts: Array = []
 
 func _begin() -> void:
@@ -423,6 +427,7 @@ func nature_mesh(key: String) -> ArrayMesh:
 	_merge_start()
 	var bits := key.split("_")
 	var kind := bits[0]
+	_tiny = kind in ["fern", "shrub", "cattail", "flower", "pebble", "mush", "berries"] or key == "rock_0"
 	var v := int(bits[1]) if bits.size() > 1 else 0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key)
@@ -442,6 +447,7 @@ func nature_mesh(key: String) -> ArrayMesh:
 		"boulder": _boulder_parts(rng)
 		"stump": _stump_parts()
 	var mi := _merge_end(key)
+	_tiny = false
 	var m: ArrayMesh = mi.mesh
 	root.free()
 	root = saved
@@ -601,7 +607,8 @@ func _fern_parts(rng: RandomNumberGenerator) -> void:
 		var a := i * 360.0 / 7.0 + rng.randf() * 20.0
 		var g := Color("3f8a45").lerp(Color("6db35f"), rng.randf())
 		var flen := rng.randf_range(0.5, 0.75)
-		ball(g, Vector3(sin(deg_to_rad(a)) * flen * 0.45, 0.2, cos(deg_to_rad(a)) * flen * 0.45), Vector3(0.16, 0.04, flen), Vector3(-25, a, 0))
+		box(g, Vector3(sin(deg_to_rad(a)) * flen * 0.45, 0.2, cos(deg_to_rad(a)) * flen * 0.45), Vector3(0.14, 0.02, flen), Vector3(-25, a, 0))
+		box(g.lightened(0.1), Vector3(sin(deg_to_rad(a)) * flen * 0.45, 0.205, cos(deg_to_rad(a)) * flen * 0.45), Vector3(0.02, 0.025, flen * 0.9), Vector3(-25, a, 0))
 
 func _shrub_parts(rng: RandomNumberGenerator) -> void:
 	var g := Color("4a8f48").lerp(Color("78b860"), rng.randf())

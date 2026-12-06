@@ -424,7 +424,8 @@ func _build_decor() -> void:
 	var xf: Array = []
 	var cols: Array = []
 	var tries := 0
-	while xf.size() < 42000 and tries < 90000:
+	var grass_n: int = Game.qv([10000, 24000, 40000])
+	while xf.size() < grass_n and tries < grass_n * 2 + 5000:
 		tries += 1
 		var x := rng.randf_range(-97, 97)
 		var z := rng.randf_range(-97, 97)
@@ -440,7 +441,7 @@ func _build_decor() -> void:
 	var heads: Array = []
 	var hcols: Array = []
 	var fcols := [Color("ff8fab"), Color("ffd166"), Color("a0c4ff"), Color("ffffff"), Color("cdb4db"), Color("ff9f6e"), Color("f25f5c")]
-	for m in 55:
+	for m in int(Game.qv([22, 38, 55])):
 		var cx := rng.randf_range(-85, 85)
 		var cz := rng.randf_range(-85, 85)
 		var mc: Color = fcols[rng.randi() % fcols.size()]
@@ -471,14 +472,16 @@ func _build_decor() -> void:
 	var head_mat := StandardMaterial3D.new()
 	head_mat.vertex_color_use_as_albedo = true
 	head_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	_multi(Game.m_sphere_lo, heads, hcols, head_mat, 60.0)
+	_multi(Game.m_sphere_tiny, heads, hcols, head_mat, 60.0)
 	# ferns + shrubs + small rocks in the forest
 	var ferns: Array = []
 	var shrubs: Array = []
 	var shrub_c: Array = []
 	var rocks: Array = []
 	tries = 0
-	while (ferns.size() < 4200 or shrubs.size() < 2000) and tries < 30000:
+	var fern_n: int = Game.qv([1200, 2600, 4200])
+	var shrub_n: int = Game.qv([700, 1300, 2000])
+	while (ferns.size() < fern_n or shrubs.size() < shrub_n) and tries < 30000:
 		tries += 1
 		var x4 := rng.randf_range(-96, 96)
 		var z4 := rng.randf_range(-96, 96)
@@ -488,14 +491,14 @@ func _build_decor() -> void:
 		if h4 < -900.0:
 			continue
 		var f := forest(x4, z4)
-		if f > -0.15 and ferns.size() < 4200 and rng.randf() < 0.5 + f:
+		if f > -0.15 and ferns.size() < fern_n and rng.randf() < 0.5 + f:
 			var s4 := rng.randf_range(0.7, 1.4)
 			ferns.append(_xf(Vector3(x4, h4 - 0.05, z4), Vector3(s4, s4, s4), rng.randf() * TAU))
-		elif shrubs.size() < 2000 and rng.randf() < 0.45:
+		elif shrubs.size() < shrub_n and rng.randf() < 0.45:
 			var s5 := rng.randf_range(0.6, 1.3)
 			shrubs.append(_xf(Vector3(x4, h4 - 0.08, z4), Vector3(s5, s5 * rng.randf_range(0.8, 1.2), s5), rng.randf() * TAU))
 			shrub_c.append(Color(1, 1, 1).lerp(Color(1.1, 1.05, 0.8), rng.randf() * 0.5))
-	for k in 1100:
+	for k in int(Game.qv([400, 800, 1100])):
 		var x5 := rng.randf_range(-96, 96)
 		var z5 := rng.randf_range(-96, 96)
 		var h5 := _decor_ok(x5, z5, -3.0, 30.0)
@@ -506,7 +509,7 @@ func _build_decor() -> void:
 	var fern_mat := _wind_mat()
 	fern_mat.set_shader_parameter("strength", 0.4)
 	_multi(factory.nature_mesh("fern_0"), ferns, [], fern_mat, 65.0)
-	_multi(factory.nature_mesh("shrub_0"), shrubs, shrub_c, Game.get_vc_wind(), 85.0, true)
+	_multi(factory.nature_mesh("shrub_0"), shrubs, shrub_c, Game.get_vc_wind(), 85.0, Game.q() == 2)
 	_multi(factory.nature_mesh("rock_0"), rocks, [], Game.get_vc_mat(), 70.0)
 	# reeds & cattails around the water
 	var reeds: Array = []
@@ -570,11 +573,11 @@ func _build_outer() -> void:
 	add_child(mi)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val + 404
-	var kinds := [0, 6, 1, 0, 6, 2, 4, 0]
+	var kinds := [0, 6, 0, 6, 0, 6, 1, 2, 0, 4]
 	var sets := {}
 	for k in kinds:
 		sets[k] = []
-	for i in 3400:
+	for i in int(Game.qv([700, 1400, 2300])):
 		var a2 := rng.randf() * TAU
 		var r := rng.randf_range(91.0, 230.0)
 		var x := cos(a2) * r
@@ -1042,6 +1045,7 @@ func _build_environment() -> void:
 	env.adjustment_saturation = 1.12
 	we.environment = env
 	add_child(we)
+	call_deferred("apply_quality")
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
@@ -1053,6 +1057,14 @@ func _build_environment() -> void:
 	moon.light_energy = 0.0
 	moon.rotation.y = deg_to_rad(-60.0)
 	add_child(moon)
+
+func apply_quality() -> void:
+	var qq := Game.q()
+	env.ssao_enabled = qq == 2
+	env.glow_enabled = qq > 0
+	sun.shadow_enabled = qq > 0
+	sun.directional_shadow_max_distance = 90.0 if qq == 2 else 55.0
+	get_viewport().msaa_3d = Viewport.MSAA_2X if qq > 0 else Viewport.MSAA_DISABLED
 
 func _build_sky_things() -> void:
 	var rng := RandomNumberGenerator.new()

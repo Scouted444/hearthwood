@@ -27,6 +27,7 @@ func _ready() -> void:
 	elif "--shots" in args:
 		Game.selftest = "shots"
 		Game.fresh_world = true
+		Game.settings["quality"] = 0
 		Game.profile = {"name": "Maple", "skin": 2, "hair": 3, "hair_color": 3, "hat": 0, "hat_color": 1, "outfit": 0, "outfit_color": 2, "pants": 9}
 		show_menu("")
 		await get_tree().create_timer(4.0).timeout

@@ -669,6 +669,21 @@ func _panel_pause() -> void:
 	v.add_child(_slider("Mouse sensitivity", "sens", 0.05, 0.8))
 	v.add_child(_slider("Music volume", "music", 0.0, 1.0))
 	v.add_child(_slider("Sound volume", "sfx", 0.0, 1.0))
+	var qrow := HBoxContainer.new()
+	var ql := label("Graphics", 16)
+	ql.custom_minimum_size = Vector2(200, 0)
+	qrow.add_child(ql)
+	var qb := Button.new()
+	qb.text = Game.QUALITY_NAMES[Game.q()]
+	qb.custom_minimum_size = Vector2(220, 36)
+	qb.pressed.connect(func() -> void:
+		Game.settings["quality"] = (Game.q() + 2) % 3
+		qb.text = Game.QUALITY_NAMES[Game.q()]
+		Game.save_profile()
+		world.apply_quality()
+		toast("Grass & forest density changes next time the world loads."))
+	qrow.add_child(qb)
+	v.add_child(qrow)
 	var help := label("Controls: WASD move, Shift run, Space jump, Mouse look, Scroll zoom, E interact, Click use tool, 1-4 tools, B build, Tab bag, J journal, G emotes, T chat, Q snack, F5 save", 14, Color("8a6a4f"))
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.custom_minimum_size = Vector2(700, 0)

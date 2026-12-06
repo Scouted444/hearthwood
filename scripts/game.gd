@@ -14,7 +14,7 @@ var port := DEFAULT_PORT
 var fresh_world := false
 
 var profile := {"name": "Wanderer", "skin": 1, "hair": 0, "hair_color": 1, "hat": 0, "hat_color": 0, "outfit": 0, "outfit_color": 3, "pants": 9}
-var settings := {"sens": 0.25, "music": 0.5, "sfx": 0.8, "last_ip": "127.0.0.1"}
+var settings := {"sens": 0.25, "music": 0.5, "sfx": 0.8, "last_ip": "127.0.0.1", "quality": 2}
 
 const SKIN := [Color("ffe3c8"), Color("f7d0ab"), Color("ebb98f"), Color("d79f72"), Color("b8805a"),
 	Color("94603f"), Color("70462b"), Color("4e301f")]
@@ -156,6 +156,7 @@ const TASKS := [
 var m_box: BoxMesh
 var m_sphere: SphereMesh
 var m_sphere_lo: SphereMesh
+var m_sphere_tiny: SphereMesh
 var m_cyl: CylinderMesh
 var m_cone: CylinderMesh
 var m_pot: CylinderMesh
@@ -177,6 +178,9 @@ func _ready() -> void:
 	m_sphere_lo = SphereMesh.new()
 	m_sphere_lo.radial_segments = 10
 	m_sphere_lo.rings = 6
+	m_sphere_tiny = SphereMesh.new()
+	m_sphere_tiny.radial_segments = 7
+	m_sphere_tiny.rings = 4
 	m_cyl = CylinderMesh.new()
 	m_cyl.height = 1.0
 	m_cyl.radial_segments = 14
@@ -563,6 +567,15 @@ func save_player(key: String, pdata: Dictionary) -> void:
 		d = {}
 	d[key] = pdata
 	_write_json(PLAYERS_PATH, d)
+
+const QUALITY_NAMES := ["Low (fastest)", "Medium", "High (prettiest)"]
+
+func q() -> int:
+	return clampi(int(settings.get("quality", 2)), 0, 2)
+
+## Picks a value by graphics quality: [low, medium, high].
+func qv(vals: Array) -> Variant:
+	return vals[q()]
 
 func player_key() -> String:
 	if mode == "join":
